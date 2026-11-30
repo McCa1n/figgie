@@ -24,7 +24,7 @@ def runs_dir() -> Path:
 
 def _check_id(x: str) -> str:
     if not _SAFE_ID.match(x) or x in (".", ".."):
-        raise FileNotFoundError(f"非法编号: {x!r}")
+        raise FileNotFoundError(f"invalid id: {x!r}")
     return x
 
 
@@ -124,7 +124,7 @@ def load_game(run_id: str, index: int) -> GameRecord:
         for i, line in enumerate(f):
             if i == index:
                 return record_from_json(json.loads(line))
-    raise IndexError(f"第 {index} 局不存在")
+    raise IndexError(f"game {index} not found")
 
 
 # ---- 实时对局（我的战绩） ----

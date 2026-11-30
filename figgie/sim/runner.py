@@ -29,7 +29,7 @@ def run_duplicate(
     """第 d 副牌用种子 seed+d，每副牌跑 num_players 个 rotation。返回按 (deal, rotation) 排序。"""
     n = cfg.num_players
     if len(agent_names) != n:
-        raise ValueError(f"阵容人数 {len(agent_names)} 与配置人数 {n} 不符")
+        raise ValueError(f"lineup has {len(agent_names)} agents but the config expects {n}")
     tasks = [(list(agent_names), seed + d, r, cfg) for d in range(deals) for r in range(n)]
     if any(get_spec(name).slow for name in agent_names):
         workers = 1  # LLM 等慢速 agent 每个进程都要加载模型，强制单进程

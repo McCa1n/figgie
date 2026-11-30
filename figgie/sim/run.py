@@ -12,7 +12,7 @@ from figgie.sim.stats import summarize
 
 
 def print_table(stats) -> None:
-    print(f"{'agent':<16}{'盈亏/局':>10}{'95%区间':>20}{'胜率':>8}{'成交/局':>9}{'目标持有':>9}{'猜中率':>8}")
+    print(f"{'agent':<16}{'P&L/game':>10}{'95% CI':>20}{'win':>8}{'trades':>9}{'goal%':>9}{'guess':>8}")
     for s in stats:
         ci = f"[{s.ci_low:+.1f}, {s.ci_high:+.1f}]"
         acc = "-" if s.goal_guess_acc is None else f"{s.goal_guess_acc:.0%}"
@@ -21,28 +21,28 @@ def print_table(stats) -> None:
 
 
 def print_game(r) -> None:
-    print(f"牌堆: 12 张={SUIT_CODE[r.deck.long_suit]} 8 张={SUIT_CODE[r.deck.short_suit]} "
-          f"目标={SUIT_CODE[r.settlement.goal]}")
+    print(f"deck: 12-card={SUIT_CODE[r.deck.long_suit]} 8-card={SUIT_CODE[r.deck.short_suit]} "
+          f"goal={SUIT_CODE[r.settlement.goal]}")
     for i, h in enumerate(r.initial_hands):
-        print(f"  {r.names[i]:<14} 开局 " + " ".join(f"{SUIT_CODE[s]}:{h[s]}" for s in range(4)))
+        print(f"  {r.names[i]:<14} start " + " ".join(f"{SUIT_CODE[s]}:{h[s]}" for s in range(4)))
     for e in r.events:
         if e.kind == "trade":
             sec = e.tick * r.cfg.tick_ms / 1000
             print(f"  {sec:6.2f}s  {SUIT_CODE[e.suit]} @{e.price:<3} {r.names[e.other]} -> {r.names[e.player]}")
     s = r.settlement
     for i, name in enumerate(r.names):
-        print(f"  {name:<14} 目标牌 {s.goal_counts[i]:>2}  收入 {s.card_payouts[i]:>5.0f}  "
-              f"奖金 {s.bonus_payouts[i]:>6.2f}  盈亏 {s.pnl[i]:>+8.2f}")
+        print(f"  {name:<14} goal cards {s.goal_counts[i]:>2}  payout {s.card_payouts[i]:>5.0f}  "
+              f"bonus {s.bonus_payouts[i]:>6.2f}  P&L {s.pnl[i]:>+8.2f}")
 
 
 def main(argv: list[str] | None = None) -> None:
-    ap = argparse.ArgumentParser(description="Figgie 批量统计（复式赛制）")
-    ap.add_argument("--agents", required=True, help="逗号分隔，4 或 5 个")
+    ap = argparse.ArgumentParser(description="Figgie batch stats (duplicate format)")
+    ap.add_argument("--agents", required=True, help="comma-separated, 4 or 5 agents")
     ap.add_argument("--deals", type=int, default=100)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     ap.add_argument("--no-save", action="store_true")
-    ap.add_argument("--show", action="store_true", help="打印第一局的成交与结算")
+    ap.add_argument("--show", action="store_true", help="print the first game's trades and settlement")
     args = ap.parse_args(argv)
 
     names = [a.strip() for a in args.agents.split(",") if a.strip()]
@@ -54,7 +54,7 @@ def main(argv: list[str] | None = None) -> None:
         pct = done * 10 // total
         if pct > last[0]:
             last[0] = pct
-            print(f"  进度 {done}/{total}", flush=True)
+            print(f"  progress {done}/{total}", flush=True)
 
     records = run_duplicate(names, args.deals, args.seed, cfg, args.workers, progress)
     stats = summarize(records)
@@ -62,8 +62,8 @@ def main(argv: list[str] | None = None) -> None:
         print_game(records[0])
     print_table(stats)
     if not args.no_save:
-        print(f"已保存: {storage.runs_dir() / storage.save_run(names, records, stats, cfg, args.seed)}")
-    print(f"耗时 {time.perf_counter() - t0:.1f}s，共 {len(records)} 局")
+        print(f"saved: {storage.runs_dir() / storage.save_run(names, records, stats, cfg, args.seed)}")
+    print(f"took {time.perf_counter() - t0:.1f}s for {len(records)} games")
 
 
 if __name__ == "__main__":
