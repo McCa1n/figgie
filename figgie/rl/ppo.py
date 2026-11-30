@@ -15,6 +15,7 @@ from torch.distributions import Categorical
 
 from figgie.engine.types import GameConfig
 
+from .actions import ACTION_SPACE
 from .env import FiggieEnv
 
 
@@ -88,7 +89,7 @@ def train(cfg: PPOConfig, out_path: Path, log_path: Path, verbose: bool = False)
     recent = deque(maxlen=100)
     episodes, steps, t0 = 0, 0, time.perf_counter()
     meta = {"obs_dim": obs_dim, "n_actions": n_act, "hidden": cfg.hidden, "decision_ticks": cfg.decision_ticks,
-            "num_players": cfg.game_cfg.num_players}
+            "num_players": cfg.game_cfg.num_players, "action_space": ACTION_SPACE}
 
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with open(log_path, "w", newline="", encoding="utf-8") as fh:

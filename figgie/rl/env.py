@@ -64,17 +64,17 @@ class FiggieEnv:
         self._obs = self.game.observe(0)
         # 塑形奖励的初值取起始筹码，这样整局奖励之和恰为 pnl/100
         self._last_value = float(self.cfg.starting_chips)
-        return self.encoder.encode(self._obs), {"mask": action_mask(self._obs)}
+        return self.encoder.encode(self._obs), {"mask": action_mask(self._obs, self.encoder.vals)}
 
     def step(self, action: int) -> tuple[np.ndarray, float, bool, bool, dict]:
-        self.ext.next = decode(int(action), self._obs)
+        self.ext.next = decode(int(action), self._obs, self.encoder.vals)
         for _ in range(self.decision_ticks):
             self.game.step()
             if self.game.done:
                 break
         self._obs = self.game.observe(0)
         x = self.encoder.encode(self._obs)
-        info: dict = {"mask": action_mask(self._obs)}
+        info: dict = {"mask": action_mask(self._obs, self.encoder.vals)}
         if self.game.done:
             rec = self.game.finish()
             pnl = rec.settlement.pnl[0]

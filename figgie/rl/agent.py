@@ -10,7 +10,7 @@ from figgie.agents.base import Agent, GameStartInfo
 from figgie.engine.observation import Observation
 from figgie.engine.types import Action
 
-from .actions import action_mask, decode
+from .actions import ACTION_SPACE, action_mask, decode
 from .features import FeatureEncoder, obs_dim
 from .paths import default_model_path
 from .ppo import load_policy
@@ -23,6 +23,8 @@ class RLAgent(Agent):
         super().__init__(seed)
         torch.set_num_threads(1)  # 批量统计是多进程的，避免线程争抢
         self.net, self.meta = load_policy(Path(model_path) if model_path else default_model_path())
+        if self.meta.get("action_space") != ACTION_SPACE:
+            raise ValueError("rl_ppo model was trained with an older action space; retrain it with figgie.rl.train")
         self.greedy = greedy
         self.decision_ticks = int(self.meta.get("decision_ticks", 2))
         self.encoder: FeatureEncoder | None = None
@@ -43,7 +45,7 @@ class RLAgent(Agent):
         x = self.encoder.encode(obs)  # 每拍都编码，保持事件增量读取
         if obs.tick % self.decision_ticks:
             return []
-        mask = action_mask(obs)
+        mask = action_mask(obs, self.encoder.vals)
         with torch.no_grad():
             logits, _ = self.net(torch.from_numpy(x)[None])
             logits = logits[0].masked_fill(~torch.from_numpy(mask), -1e9)
@@ -52,4 +54,4 @@ class RLAgent(Agent):
         else:
             p = torch.softmax(logits, -1).numpy().astype(np.float64)
             a = int(self.rng.choices(range(len(p)), weights=p)[0])
-        return decode(a, obs)
+        return decode(a, obs, self.encoder.vals)
