@@ -7,3 +7,7 @@ from pathlib import Path
 
 def default_model_path() -> Path:
     return Path(os.environ.get("FIGGIE_RL_MODEL", "models/rl/ppo.pt"))
+
+
+def lstm_model_path() -> Path:
+    return Path(os.environ.get("FIGGIE_LSTM_MODEL", "models/rl/lstm.pt"))

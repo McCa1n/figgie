@@ -1,3 +1,0 @@
-[1/1465] steps=2048 episodes=0 mean_pnl(last100)=+nan entropy=2.887 1s
-[11/1465] steps=22528 episodes=40 mean_pnl(last100)=-242.30 entropy=2.779 7s
-[21/1465] steps=43008 episodes=88 mean_pnl(last100)=-229.34 entropy=2.738 13s

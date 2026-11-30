@@ -1,6 +1,7 @@
 """rl_ppo：加载 PPO 检查点上桌。"""
 from __future__ import annotations
 
+import multiprocessing
 from pathlib import Path
 
 import numpy as np
@@ -21,7 +22,8 @@ class RLAgent(Agent):
 
     def __init__(self, seed: int | None = None, model_path: str | None = None, greedy: bool = True) -> None:
         super().__init__(seed)
-        torch.set_num_threads(1)  # 批量统计是多进程的，避免线程争抢
+        if multiprocessing.parent_process() is not None:
+            torch.set_num_threads(1)  # 只在批量统计的子进程里限制线程，不影响主进程（训练、服务器）
         self.net, self.meta = load_policy(Path(model_path) if model_path else default_model_path())
         if self.meta.get("action_space") != ACTION_SPACE:
             raise ValueError("rl_ppo model was trained with an older action space; retrain it with figgie.rl.train")

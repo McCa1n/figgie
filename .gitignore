@@ -6,3 +6,5 @@ runs/
 models/rl/*.pt
 models/rl/*.csv
 *.egg-info/
+models/rl/*.out
+models/rl/*.tmp
