@@ -3,13 +3,22 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from figgie.agents.registry import list_agents
+from figgie.sim import storage
 
+from .jobs import BatchJobs
 from .live import LiveManager
+
+
+class BatchRequest(BaseModel):
+    agents: list[str]
+    deals: int = 200
+    seed: int | None = None
 
 WEB_DIR = Path(__file__).resolve().parents[2] / "web"
 
@@ -17,6 +26,7 @@ WEB_DIR = Path(__file__).resolve().parents[2] / "web"
 def create_app() -> FastAPI:
     app = FastAPI(title="Figgie")
     app.state.live = LiveManager()
+    app.state.jobs = BatchJobs()
 
     @app.get("/", include_in_schema=False)
     def index():
@@ -30,6 +40,44 @@ def create_app() -> FastAPI:
     @app.get("/api/agents")
     def agents() -> list[dict]:
         return list_agents()
+
+    # ---- 批量统计 ----
+    @app.post("/api/batch")
+    def start_batch(req: BatchRequest) -> dict:
+        try:
+            return {"job_id": app.state.jobs.start(req.agents, req.deals, req.seed)}
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.get("/api/batch/{job_id}")
+    def batch_status(job_id: str) -> dict:
+        try:
+            return app.state.jobs.status(job_id)
+        except KeyError as e:
+            raise HTTPException(404, "任务不存在") from e
+
+    # ---- 历史记录 ----
+    @app.get("/api/runs")
+    def runs() -> list[dict]:
+        return storage.list_runs()
+
+    @app.get("/api/runs/{run_id}")
+    def run_summary(run_id: str) -> dict:
+        try:
+            return storage.load_summary(run_id)
+        except (FileNotFoundError, OSError) as e:
+            raise HTTPException(404, "记录不存在") from e
+
+    @app.get("/api/runs/{run_id}/games/{index}")
+    def run_game(run_id: str, index: int) -> dict:
+        try:
+            return storage.record_to_json(storage.load_game(run_id, index))
+        except (FileNotFoundError, IndexError, OSError) as e:
+            raise HTTPException(404, "对局不存在") from e
+
+    @app.get("/api/live/history")
+    def my_history() -> dict:
+        return storage.live_history()
 
     @app.websocket("/ws/live")
     async def ws_live(ws: WebSocket) -> None:
