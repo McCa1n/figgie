@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Figgie</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Figgie</h1>
+    <nav>
+      <button data-tab="play" class="tab active">Play</button>
+      <button data-tab="stats" class="tab">Stats</button>
+      <button data-tab="replay" class="tab">Replay</button>
+    </nav>
+    <div class="top-right">
+      <span id="clock" class="clock"></span>
+      <button id="btn-pause" class="ghost" hidden>Pause</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- 对局 -->
+    <section id="tab-play">
+      <div class="setup">
+        <label>Mode
+          <select id="play-mode">
+            <option value="human">Play a seat</option>
+            <option value="spectate">Watch bots</option>
+          </select>
+        </label>
+        <label>Players
+          <select id="play-players"><option>4</option><option>5</option></select>
+        </label>
+        <span id="play-opponents" class="opponents"></span>
+        <label>Bot speed
+          <select id="play-speed">
+            <option value="instant">Instant</option>
+            <option value="0.5">0.5 s</option>
+            <option value="1">1 s</option>
+            <option value="2">2 s</option>
+          </select>
+        </label>
+        <button id="btn-start" class="primary">Start</button>
+        <label id="reveal-wrap" class="check" hidden><input type="checkbox" id="play-reveal"> Show all hands</label>
+        <button id="btn-stop" class="ghost" hidden>End game</button>
+      </div>
+      <div id="live-table" class="table-area"><p class="hint">Pick your opponents, then press Start.</p></div>
+      <div id="action-panel" class="actions" hidden></div>
+    </section>
+
+    <!-- 统计 -->
+    <section id="tab-stats" hidden>
+      <div class="setup">
+        <label>Players
+          <select id="stats-players"><option>4</option><option>5</option></select>
+        </label>
+        <span id="stats-lineup" class="opponents"></span>
+        <label>Deals <input id="stats-deals" type="number" min="1" value="200"></label>
+        <button id="btn-batch" class="primary">Run</button>
+        <span id="stats-warn" class="warn" hidden>This lineup includes the LLM: expect a few minutes per game.</span>
+      </div>
+      <div id="stats-progress" class="progress" hidden><div class="bar"></div><span class="label"></span></div>
+      <div id="stats-result"></div>
+      <div class="cols">
+        <div>
+          <h2>My games</h2>
+          <div id="my-history"></div>
+        </div>
+        <div>
+          <h2>Past runs</h2>
+          <div id="run-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 回放 -->
+    <section id="tab-replay" hidden>
+      <p class="hint">Replay is coming soon.</p>
+    </section>
+  </main>
+
+  <div id="modal" class="modal" hidden><div class="modal-box"></div></div>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

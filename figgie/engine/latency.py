@@ -32,7 +32,7 @@ class LatencyPolicy:
 def live_latency(speed: str, agents: list[Agent], human_seat: int | None, tick_ms: int) -> LatencyPolicy:
     """按档位生成实时模式的延迟；agent.reaction_s 非 None 时单独覆盖。"""
     if speed not in SPEED_PRESETS:
-        raise ValueError(f"未知反应速度: {speed!r}")
+        raise ValueError(f"Unknown bot speed: {speed!r}")
     base = SPEED_PRESETS[speed]
     seconds = [a.reaction_s if a.reaction_s is not None else base for a in agents]
     humans = frozenset({human_seat}) if human_seat is not None else frozenset()

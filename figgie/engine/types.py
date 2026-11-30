@@ -24,7 +24,7 @@ def suit_from_code(code: str) -> Suit:
     for s in Suit:
         if c in (SUIT_CODE[s].lower(), _SUIT_NAMES[s], SUIT_SYMBOL[s], _SUIT_NAMES[s][:-1]):
             return s
-    raise ValueError(f"未知花色: {code!r}")
+    raise ValueError(f"Unknown suit: {code!r}")
 
 
 def same_color(s: Suit) -> Suit:
@@ -105,7 +105,7 @@ class GameConfig:
 
     def __post_init__(self) -> None:
         if self.num_players not in (4, 5):
-            raise ValueError("人数只能是 4 或 5")
+            raise ValueError("Figgie needs 4 or 5 players")
 
     @property
     def ante(self) -> int:

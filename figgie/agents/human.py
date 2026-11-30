@@ -11,7 +11,7 @@ from .base import Agent
 
 
 class HumanAgent(Agent):
-    name = "你"
+    name = "You"
 
     def __init__(self, seed: int | None = None, max_per_tick: int = 8) -> None:
         super().__init__(seed)

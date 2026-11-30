@@ -18,15 +18,15 @@ log = logging.getLogger(__name__)
 Send = Callable[[dict], Awaitable[None]]
 
 REJECT_MSG: dict[str, str] = {
-    "bad_price": "价格必须是正整数",
-    "insufficient_chips": "现金不足",
-    "no_card": "你手里没有这个花色",
-    "self_cross": "不能和自己的挂单成交",
-    "not_improving": "报价必须优于当前最优价",
-    "ioc_unfilled": "对方报价已变化，没有成交",
-    "nothing_to_cancel": "没有可撤的挂单",
-    "not_owner": "只能撤自己的挂单",
-    "bad_action": "无效操作",
+    "bad_price": "Price must be a whole number of at least 1",
+    "insufficient_chips": "Not enough cash",
+    "no_card": "You have no cards of that suit",
+    "self_cross": "That would trade against your own quote",
+    "not_improving": "Your quote must beat the current best price",
+    "ioc_unfilled": "The quote moved before your order arrived; nothing traded",
+    "nothing_to_cancel": "No quote to cancel",
+    "not_owner": "You can only cancel your own quotes",
+    "bad_action": "Invalid action",
 }
 
 
@@ -40,7 +40,7 @@ def parse_ui_action(d: dict) -> Action:
         return Cancel(suit, Side(d.get("side")))
     price = d.get("price")
     if isinstance(price, bool) or not isinstance(price, (int, float)) or price != int(price):
-        raise ValueError("价格必须是整数")
+        raise ValueError("Price must be a whole number")
     price = int(price)
     if kind == "bid":
         return Bid(suit, price)
@@ -50,7 +50,7 @@ def parse_ui_action(d: dict) -> Action:
         return Bid(suit, price, ioc=True)
     if kind == "sell":
         return Offer(suit, price, ioc=True)
-    raise ValueError(f"未知操作: {kind!r}")
+    raise ValueError(f"Unknown action: {kind!r}")
 
 
 class LiveTable:
@@ -59,7 +59,7 @@ class LiveTable:
             make_agent(name, seed=seed * 1000 + i) for i, name in enumerate(opponents)
         ]
         if len(agents) not in (4, 5):
-            raise ValueError("桌上必须是 4 或 5 人")
+            raise ValueError("A table needs 4 or 5 players")
         self.cfg = replace(cfg, num_players=len(agents))
         self.human_seat: int | None = 0 if human else None
         latency = live_latency(speed, agents, self.human_seat, self.cfg.tick_ms)
@@ -72,7 +72,7 @@ class LiveTable:
 
     def submit(self, d: dict) -> None:
         if self.human_seat is None:
-            raise ValueError("观战模式不能下单")
+            raise ValueError("You are spectating and cannot place orders")
         human = self.game.agents[self.human_seat]
         assert isinstance(human, HumanAgent)
         human.submit(parse_ui_action(d))

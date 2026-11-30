@@ -46,7 +46,7 @@ def _ensure_loaded() -> None:
 def get_spec(name: str) -> AgentSpec:
     _ensure_loaded()
     if name not in _REGISTRY:
-        raise ValueError(f"未知 agent: {name}")
+        raise ValueError(f"Unknown agent: {name}")
     return _REGISTRY[name]
 
 

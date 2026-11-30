@@ -33,7 +33,7 @@ def create_app() -> FastAPI:
         page = WEB_DIR / "index.html"
         if page.exists():
             return FileResponse(page)
-        return HTMLResponse("<h1>Figgie</h1><p>web/index.html 还没有创建</p>")
+        return HTMLResponse("<h1>Figgie</h1><p>web/index.html is missing</p>")
 
     app.mount("/static", StaticFiles(directory=WEB_DIR, check_dir=False), name="static")
 
@@ -54,7 +54,7 @@ def create_app() -> FastAPI:
         try:
             return app.state.jobs.status(job_id)
         except KeyError as e:
-            raise HTTPException(404, "任务不存在") from e
+            raise HTTPException(404, "Job not found") from e
 
     # ---- 历史记录 ----
     @app.get("/api/runs")
@@ -66,14 +66,14 @@ def create_app() -> FastAPI:
         try:
             return storage.load_summary(run_id)
         except (FileNotFoundError, OSError) as e:
-            raise HTTPException(404, "记录不存在") from e
+            raise HTTPException(404, "Run not found") from e
 
     @app.get("/api/runs/{run_id}/games/{index}")
     def run_game(run_id: str, index: int) -> dict:
         try:
             return storage.record_to_json(storage.load_game(run_id, index))
         except (FileNotFoundError, IndexError, OSError) as e:
-            raise HTTPException(404, "对局不存在") from e
+            raise HTTPException(404, "Game not found") from e
 
     @app.get("/api/live/history")
     def my_history() -> dict:
@@ -96,7 +96,7 @@ def create_app() -> FastAPI:
                     if kind == "start":
                         await live.start(msg, send)
                     elif table is None:
-                        await send({"type": "error", "message": "还没有开始对局"})
+                        await send({"type": "error", "message": "No game has been started"})
                     elif kind == "action":
                         table.submit(msg.get("action") or {})
                     elif kind == "pause":

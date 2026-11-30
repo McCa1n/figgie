@@ -36,13 +36,13 @@ class BatchJobs:
 
     def start(self, agents: list[str], deals: int, seed: int | None = None, workers: int | None = None) -> str:
         if len(agents) not in (4, 5):
-            raise ValueError("阵容必须是 4 或 5 个 agent")
+            raise ValueError("A lineup needs 4 or 5 agents")
         if not 1 <= deals <= MAX_DEALS:
-            raise ValueError(f"牌副数必须在 1 到 {MAX_DEALS} 之间")
+            raise ValueError(f"Deals must be between 1 and {MAX_DEALS}")
         for name in agents:
             spec = get_spec(name)  # 未知名字抛 ValueError
             if not spec.available():
-                raise ValueError(f"{name} 当前不可用（RL 需要先训练模型，LLM 需要安装 transformers）")
+                raise ValueError(f"{name} is not available (RL needs a trained model; the LLM needs transformers installed)")
         cfg = GameConfig(num_players=len(agents))
         seed = random.randrange(1 << 30) if seed is None else seed
         workers = workers or max(1, (os.cpu_count() or 2) - 1)

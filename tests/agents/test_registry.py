@@ -10,5 +10,5 @@ def test_builtin_agents_registered():
 
 
 def test_unknown_agent_raises():
-    with pytest.raises(ValueError, match="未知 agent"):
+    with pytest.raises(ValueError, match="Unknown agent"):
         make_agent("nope")
