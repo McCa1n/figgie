@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from figgie.agents.registry import list_agents
 from figgie.sim import storage
+from figgie.sim.replay import replay_frames
 
 from .jobs import BatchJobs
 from .live import LiveManager
@@ -74,6 +75,21 @@ def create_app() -> FastAPI:
             return storage.record_to_json(storage.load_game(run_id, index))
         except (FileNotFoundError, IndexError, OSError) as e:
             raise HTTPException(404, "Game not found") from e
+
+    @app.get("/api/runs/{run_id}/games/{index}/frames")
+    def run_game_frames(run_id: str, index: int) -> dict:
+        try:
+            return {"frames": replay_frames(storage.load_game(run_id, index)), "human_seat": None}
+        except (FileNotFoundError, IndexError, OSError) as e:
+            raise HTTPException(404, "Game not found") from e
+
+    @app.get("/api/live/games/{game_id}/frames")
+    def live_game_frames(game_id: str) -> dict:
+        try:
+            record, seat = storage.load_live_game(game_id)
+        except (FileNotFoundError, OSError) as e:
+            raise HTTPException(404, "Game not found") from e
+        return {"frames": replay_frames(record), "human_seat": seat}
 
     @app.get("/api/live/history")
     def my_history() -> dict:

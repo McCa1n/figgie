@@ -54,3 +54,12 @@ def test_unknown_run_is_404(tmp_path, monkeypatch):
 
 def test_live_history_empty(tmp_path, monkeypatch):
     assert client(tmp_path, monkeypatch).get("/api/live/history").json()["games"] == 0
+
+
+def test_replay_frames_endpoints(tmp_path, monkeypatch):
+    c = client(tmp_path, monkeypatch)
+    job = c.post("/api/batch", json={"agents": ["random"] * 4, "deals": 1, "seed": 3}).json()["job_id"]
+    st = wait_job(c, job)
+    r = c.get(f"/api/runs/{st['run_id']}/games/0/frames")
+    assert r.status_code == 200 and len(r.json()["frames"]) > 1
+    assert c.get("/api/live/games/nope/frames").status_code == 404

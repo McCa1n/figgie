@@ -119,3 +119,9 @@ table.stats td:first-child, table.stats th:first-child { text-align: left; }
 .modal-box h3 { margin: 0 0 12px; }
 .modal-box .foot { text-align: right; margin-top: 14px; }
 table.stats td > span { margin-right: 6px; }
+
+/* 回放 */
+.speeds { display: inline-flex; gap: 4px; }
+.speeds button.on { background: #f0efec; border-color: #c3c2b7; }
+#rp-seek { flex: 1; min-width: 160px; }
+.rp-result { margin-top: 16px; }

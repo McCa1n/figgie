@@ -1,4 +1,5 @@
-import { SUITS, SYM, esc, fmtClock, handLine, money, renderTable, resultHtml, suitSpan } from "./table.js";
+import { initReplay, openReplay, refreshReplaySources } from "./replay.js";
+import { SUITS, esc, fmtClock, handLine, money, renderTable, resultHtml, suitSpan } from "./table.js";
 
 const $ = (id) => document.getElementById(id);
 let AGENTS = [];
@@ -11,6 +12,7 @@ function showTab(name) {
   tabs.forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   for (const t of ["play", "stats", "replay"]) $(`tab-${t}`).hidden = t !== name;
   if (name === "stats") refreshLists();
+  if (name === "replay") refreshReplaySources();
 }
 
 // ---------------- agent 下拉框 ----------------
@@ -264,7 +266,8 @@ async function refreshLists() {
   const items = hist.items.slice(0, 20).map((g) => `<div class="item">
       <span class="num">${esc(g.time.replace("T", " "))}</span>
       <span class="grow">${esc(g.names.slice(1).join(" / "))}</span>
-      <span class="num ${g.pnl >= 0 ? "pos" : "neg"}">${signed(g.pnl)}</span></div>`).join("");
+      <span class="num ${g.pnl >= 0 ? "pos" : "neg"}">${signed(g.pnl)}</span>
+      <button class="link" data-live="${esc(g.id)}">Replay</button></div>`).join("");
   $("my-history").innerHTML = hist.games
     ? `<p class="hint">${hist.games} games, average <span class="${hist.mean_pnl >= 0 ? "pos" : "neg"}">${signed(hist.mean_pnl)}</span> per game</p><div class="list">${items}</div>`
     : `<p class="hint">No games played yet.</p>`;
@@ -276,6 +279,13 @@ async function refreshLists() {
         <button class="link" data-run="${esc(r.run_id)}">View</button></div>`).join("")}</div>`
     : `<p class="hint">No batch runs yet.</p>`;
 }
+
+$("my-history").addEventListener("click", (e) => {
+  const id = e.target.closest("[data-live]")?.dataset.live;
+  if (!id) return;
+  showTab("replay");
+  openReplay("live", id);
+});
 
 $("run-list").addEventListener("click", async (e) => {
   const id = e.target.closest("[data-run]")?.dataset.run;
@@ -290,4 +300,5 @@ $("run-list").addEventListener("click", async (e) => {
   AGENTS = await (await fetch("/api/agents")).json();
   refreshPlaySetup();
   refreshStatsSetup();
+  initReplay();
 })();

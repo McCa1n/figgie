@@ -77,7 +77,19 @@
 
     <!-- 回放 -->
     <section id="tab-replay" hidden>
-      <p class="hint">Replay is coming soon.</p>
+      <div class="setup">
+        <label>Source <select id="rp-source"></select></label>
+        <label>Game <select id="rp-game"></select></label>
+        <button id="rp-load" class="ghost">Load</button>
+        <button id="rp-play" class="primary" disabled>Play</button>
+        <span id="rp-speeds" class="speeds">
+          <button data-speed="1" class="ghost on">1×</button><button data-speed="4" class="ghost">4×</button><button data-speed="16" class="ghost">16×</button>
+        </span>
+        <input id="rp-seek" type="range" min="0" max="0" value="0" disabled>
+        <span id="rp-time" class="num"></span>
+      </div>
+      <div id="rp-table" class="table-area"><p class="hint">Pick a game, then press Load.</p></div>
+      <div id="rp-result" class="rp-result"></div>
     </section>
   </main>
 
