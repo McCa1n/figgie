@@ -43,3 +43,23 @@ def test_sniper_only_takes():
     offers = [None] * 4
     offers[C] = Quote(1, 2)
     assert a.act(make_obs(hand=HAND, offers=tuple(offers))) == [Bid(C, 2, ioc=True)]
+
+
+def test_value_bots_update_beliefs_from_order_flow():
+    from figgie.engine.types import Event, Side
+
+    flow = [Event(0, "quote", 1, H, Side.BID, 14), Event(0, "quote", 2, H, Side.BID, 16)]
+    for name in ("bayes", "market_maker", "sniper"):
+        a = started(name)
+        before = a.belief()[H]
+        a.act(make_obs(hand=HAND, events=flow))
+        assert a.belief()[H] > before + 0.05, name
+
+
+def test_bayes_static_ignores_order_flow():
+    from figgie.engine.types import Event, Side
+
+    a = started("bayes_static")
+    before = a.belief()
+    a.act(make_obs(hand=HAND, events=[Event(0, "quote", 1, H, Side.BID, 16)]))
+    assert a.belief() == before

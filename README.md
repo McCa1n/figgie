@@ -53,6 +53,8 @@ python -m venv .venv --system-site-packages
 1. 在 `figgie/agents/` 新建文件，继承 `Agent`，实现 `act(obs) -> list[Action]`。
 2. 用 `@register("my_bot")` 注册，并在 `figgie/agents/__init__.py` 里导入这个模块。
 
+想让 bot 随对局更新判断，可以用 `figgie/agents/belief.py` 里的 `BeliefTracker`：每拍调用 `tracker.update(obs.events)`，再读 `goal_probs()` / `card_values()`。`bayes_static` 是不更新信念的旧版 bayes，方便对比。
+
 `obs` 只包含你这个席位能看到的信息：自己的手牌、各花色最优买卖价、所有公开事件、每人现金和张数。可以参考 `bayes.py` 和 `value_base.py`。
 
 ## 测试

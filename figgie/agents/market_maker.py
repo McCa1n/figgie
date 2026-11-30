@@ -18,5 +18,6 @@ class MarketMakerAgent(ValueAgent):
         self.skew = skew  # 每多持有一张，报价整体下移 skew
 
     def act(self, obs: Observation) -> list[Action]:
+        self.refresh(obs)
         shift = [-self.skew * (obs.hand[s] - self.initial_hand[s]) for s in Suit]
         return self.quote_actions(obs, self.edge, shift)

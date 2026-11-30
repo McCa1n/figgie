@@ -1,6 +1,6 @@
 """基于牌价值估计的 bot 共用逻辑（bayes / market_maker / sniper）。
 
-v1 只用开局手牌推断（spec §8）；读取对手报价/成交来更新信念是之后的优化点。
+默认用 BeliefTracker 随公开事件实时更新信念（报价、成交、暴露的牌）；dynamic=False 时只用开局手牌。
 """
 from __future__ import annotations
 
@@ -11,12 +11,14 @@ from figgie.engine.observation import Observation
 from figgie.engine.types import Action, Bid, Offer, Suit
 
 from .base import Agent, GameStartInfo
-from .belief import card_values, goal_probs, posterior
+from .belief import BeliefTracker, card_values, goal_probs, posterior
 
 
 class ValueAgent(Agent):
-    def __init__(self, seed: int | None = None) -> None:
+    def __init__(self, seed: int | None = None, dynamic: bool = True) -> None:
         super().__init__(seed)
+        self.dynamic = dynamic
+        self.tracker: BeliefTracker | None = None
         self.post: list[float] = []
         self.values: list[float] = [0.0] * 4
         self.initial_hand: tuple[int, ...] = (0, 0, 0, 0)
@@ -26,6 +28,14 @@ class ValueAgent(Agent):
         self.initial_hand = tuple(info.hand)
         self.post = posterior(info.hand)
         self.values = card_values(self.post, info.cfg.pot)
+        if self.dynamic:
+            self.tracker = BeliefTracker(info.seat, info.hand, info.num_players, info.cfg.pot)
+
+    def refresh(self, obs: Observation) -> None:
+        """每拍先调用：有新证据就更新后验和牌价值。"""
+        if self.tracker is not None and self.tracker.update(obs.events):
+            self.post = self.tracker.posterior()
+            self.values = self.tracker.card_values()
 
     def belief(self) -> list[float] | None:
         return goal_probs(self.post) if self.post else None

@@ -17,5 +17,6 @@ class SniperAgent(ValueAgent):
         self.threshold = threshold
 
     def act(self, obs: Observation) -> list[Action]:
+        self.refresh(obs)
         take = self.take_action(obs, self.threshold)
         return [take] if take is not None else []
