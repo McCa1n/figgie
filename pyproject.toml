@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "figgie"
+version = "0.1.0"
+description = "Figgie 复刻 + bot 竞技场"
+requires-python = ">=3.12"
+dependencies = ["fastapi", "uvicorn[standard]", "numpy"]
+
+[project.optional-dependencies]
+dev = ["pytest", "httpx"]
+llm = ["transformers>=4.51"]
+
+[tool.setuptools.packages.find]
+include = ["figgie*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-p no:anyio"
