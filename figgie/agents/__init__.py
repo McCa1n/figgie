@@ -1,2 +1,2 @@
 """所有 agent。导入本包即完成内置 bot 的注册。"""
-from . import long_suit, random_bot  # noqa: F401
+from . import bayes, long_suit, market_maker, random_bot, sniper  # noqa: F401
