@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
+from concurrent.futures import ThreadPoolExecutor
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
 
@@ -63,7 +64,9 @@ class LiveTable:
         self.cfg = replace(cfg, num_players=len(agents))
         self.human_seat: int | None = 0 if human else None
         latency = live_latency(speed, agents, self.human_seat, self.cfg.tick_ms)
-        self.game = Game(agents, self.cfg, seed=seed, latency=latency, names=[a.name for a in agents])
+        self.executor = ThreadPoolExecutor(max_workers=2)  # LLM 等慢速 agent 在线程里推理
+        self.game = Game(agents, self.cfg, seed=seed, latency=latency, names=[a.name for a in agents],
+                         executor=self.executor)
         self.send = send
         self.paused = False
         self.stopped = False
@@ -123,6 +126,7 @@ class LiveTable:
             log.info("实时对局结束（连接断开或出错）", exc_info=True)
         finally:
             self.stopped = True
+            self.executor.shutdown(wait=False, cancel_futures=True)
 
 
 class LiveManager:

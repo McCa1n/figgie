@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import copy
 import logging
+import math
 import random
+import time
+from concurrent.futures import Executor, Future
 from dataclasses import dataclass
 
 from figgie.agents.base import Agent, GameResult, GameStartInfo
@@ -47,6 +50,7 @@ class Game:
         rotation: int = 0,
         names: list[str] | None = None,
         deal_override: tuple[DeckConfig, list[list[int]]] | None = None,
+        executor: Executor | None = None,
     ) -> None:
         n = cfg.num_players
         if len(agents) != n:
@@ -66,6 +70,9 @@ class Game:
         self.market = Market(seat_hands, [cfg.starting_chips - cfg.ante] * n)
         self.rejections: list[list[tuple[int, Action, str]]] = [[] for _ in range(n)]
         self._pending: list[tuple[int, list[Action]] | None] = [None] * n
+        # 实时模式下慢速 agent（LLM）在线程里推理，时钟不等它
+        self.executor = executor
+        self._inflight: list[Future | None] = [None] * n
         self._order_rng = random.Random(f"{seed}-order")
         self._latency_rng = random.Random(f"{seed}-latency")
         self.tick = 0
@@ -90,9 +97,31 @@ class Game:
         return valid[: self.cfg.max_actions_per_tick]
 
     def _decide(self, seat: int, t: int) -> None:
+        if self.agents[seat].measured_latency:
+            self._decide_slow(seat, t)
+            return
         actions = self._safe_act(seat, self.observe(seat))
         delay = self.latency.sample(seat, self._latency_rng) if self.latency else 0
         self._pending[seat] = (t + delay, actions)
+
+    def _decide_slow(self, seat: int, t: int) -> None:
+        """慢速 agent：批量模式按实测耗时折算延迟；实时模式提交到线程，想好了才执行。"""
+        if self.executor is None:
+            t0 = time.perf_counter()
+            actions = self._safe_act(seat, self.observe(seat))
+            delay = math.ceil((time.perf_counter() - t0) * 1000 / self.cfg.tick_ms)
+            self._pending[seat] = (t + delay, actions)
+            return
+        fut = self._inflight[seat]
+        if fut is None:
+            self._inflight[seat] = self.executor.submit(self._safe_act, seat, self.observe(seat))
+        elif fut.done():
+            self._inflight[seat] = None
+            try:
+                actions = fut.result()
+            except Exception:
+                actions = []
+            self._pending[seat] = (t, actions)
 
     # ---- 一拍 ----
     def step(self) -> None:

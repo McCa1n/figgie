@@ -1,0 +1,11 @@
+[1/977] steps=2048 episodes=0 mean_pnl(last100)=+nan entropy=3.116 1s
+[11/977] steps=22528 episodes=40 mean_pnl(last100)=-272.05 entropy=2.621 7s
+[21/977] steps=43008 episodes=88 mean_pnl(last100)=-235.33 entropy=2.746 13s
+[31/977] steps=63488 episodes=128 mean_pnl(last100)=-202.54 entropy=2.604 18s
+[41/977] steps=83968 episodes=168 mean_pnl(last100)=-160.97 entropy=2.110 24s
+[51/977] steps=104448 episodes=216 mean_pnl(last100)=-133.57 entropy=2.501 31s
+[61/977] steps=124928 episodes=256 mean_pnl(last100)=-127.45 entropy=2.380 36s
+[71/977] steps=145408 episodes=296 mean_pnl(last100)=-120.35 entropy=2.216 42s
+[81/977] steps=165888 episodes=344 mean_pnl(last100)=-106.18 entropy=2.252 48s
+[91/977] steps=186368 episodes=384 mean_pnl(last100)=-95.85 entropy=2.338 54s
+[101/977] steps=206848 episodes=424 mean_pnl(last100)=-78.21 entropy=1.965 60s
