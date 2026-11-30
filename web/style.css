@@ -62,7 +62,8 @@ button:disabled { opacity: .4; cursor: default; }
 .player:last-child { border-bottom: 0; }
 .player .row { display: flex; justify-content: space-between; gap: 8px; }
 .player .name { font-weight: 600; }
-.player.me .name::after { content: " (you)"; color: var(--muted); font-weight: 400; }
+.player.me .name { color: var(--accent); }
+table.stats td.me { color: var(--accent); font-weight: 600; }
 .player .meta { color: var(--ink-2); font-size: 13px; }
 .player .hand { font-size: 13px; margin-top: 2px; }
 .player .hand span { margin-right: 8px; }
@@ -115,7 +116,7 @@ table.stats td:first-child, table.stats th:first-child { text-align: left; }
 /* 弹层 */
 .modal { position: fixed; inset: 0; background: rgba(0,0,0,.25); display: flex; align-items: center; justify-content: center; }
 .modal[hidden] { display: none; }
-.modal-box { background: var(--panel); border-radius: 10px; padding: 20px 24px; min-width: 560px; max-width: 90vw; }
+.modal-box { background: var(--panel); border-radius: 10px; padding: 20px 24px; min-width: min(560px, 92vw); max-width: 92vw; max-height: 90vh; overflow: auto; }
 .modal-box h3 { margin: 0 0 12px; }
 .modal-box .foot { text-align: right; margin-top: 14px; }
 table.stats td > span { margin-right: 6px; }

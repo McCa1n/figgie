@@ -73,7 +73,7 @@ export function resultHtml(result, mySeat = null) {
   const rows = result.names.map((n, i) => {
     const pnl = result.pnl[i];
     return `<tr>
-      <td>${esc(n)}${i === mySeat ? " (you)" : ""}</td>
+      <td class="${i === mySeat ? "me" : ""}">${esc(n)}</td>
       <td>${handLine(result.initial_hands[i])}</td>
       <td>${handLine(result.hands[i])}</td>
       <td>${result.goal_counts[i]}</td>

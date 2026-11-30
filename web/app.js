@@ -3,7 +3,7 @@ import { SUITS, esc, fmtClock, handLine, money, renderTable, resultHtml, suitSpa
 
 const $ = (id) => document.getElementById(id);
 let AGENTS = [];
-const DEFAULT_LINEUP = ["bayes", "market_maker", "sniper", "long_suit", "random"];
+const DEFAULT_LINEUP = ["bayes", "long_suit", "market_maker", "sniper", "random"];
 
 // ---------------- 标签页 ----------------
 const tabs = document.querySelectorAll(".tab");
