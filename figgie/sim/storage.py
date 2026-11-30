@@ -11,7 +11,7 @@ from pathlib import Path
 from figgie.engine.deck import DeckConfig
 from figgie.engine.game import GameRecord
 from figgie.engine.settle import Settlement
-from figgie.engine.types import Event, GameConfig, Side, Suit
+from figgie.engine.types import SUIT_CODE, Event, GameConfig, Side, Suit
 
 LIVE = "live"
 _SAFE_ID = re.compile(r"^[A-Za-z0-9_\-#.]+$")
@@ -161,3 +161,19 @@ def live_history() -> dict:
                           "names": rec["names"]})
     mean = sum(i["pnl"] for i in items) / len(items) if items else 0.0
     return {"games": len(items), "mean_pnl": mean, "items": items}
+
+
+def result_json(r: GameRecord) -> dict:
+    """终局结算摘要（网页结束弹层与回放共用）。"""
+    s = r.settlement
+    return {
+        "names": list(r.names),
+        "goal": SUIT_CODE[s.goal],
+        "deck": {"long": SUIT_CODE[r.deck.long_suit], "short": SUIT_CODE[r.deck.short_suit]},
+        "initial_hands": r.initial_hands,
+        "hands": r.final_hands,
+        "goal_counts": s.goal_counts,
+        "card_payouts": s.card_payouts,
+        "bonus_payouts": s.bonus_payouts,
+        "pnl": s.pnl,
+    }

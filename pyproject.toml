@@ -20,3 +20,4 @@ include = ["figgie*"]
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-p no:anyio"
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient` is deprecated"]

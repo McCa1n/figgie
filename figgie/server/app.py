@@ -1,0 +1,69 @@
+"""FastAPI 应用：静态页面、REST 接口、实时对局 WebSocket。"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
+
+from figgie.agents.registry import list_agents
+
+from .live import LiveManager
+
+WEB_DIR = Path(__file__).resolve().parents[2] / "web"
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(title="Figgie")
+    app.state.live = LiveManager()
+
+    @app.get("/", include_in_schema=False)
+    def index():
+        page = WEB_DIR / "index.html"
+        if page.exists():
+            return FileResponse(page)
+        return HTMLResponse("<h1>Figgie</h1><p>web/index.html 还没有创建</p>")
+
+    app.mount("/static", StaticFiles(directory=WEB_DIR, check_dir=False), name="static")
+
+    @app.get("/api/agents")
+    def agents() -> list[dict]:
+        return list_agents()
+
+    @app.websocket("/ws/live")
+    async def ws_live(ws: WebSocket) -> None:
+        await ws.accept()
+        live: LiveManager = app.state.live
+
+        async def send(msg: dict) -> None:
+            await ws.send_json(msg)
+
+        try:
+            while True:
+                msg = await ws.receive_json()
+                kind = msg.get("type")
+                table = live.table
+                try:
+                    if kind == "start":
+                        await live.start(msg, send)
+                    elif table is None:
+                        await send({"type": "error", "message": "还没有开始对局"})
+                    elif kind == "action":
+                        table.submit(msg.get("action") or {})
+                    elif kind == "pause":
+                        table.pause()
+                    elif kind == "resume":
+                        table.resume()
+                    elif kind == "reveal":
+                        table.reveal = bool(msg.get("on"))
+                    elif kind == "stop":
+                        await live.stop()
+                except (ValueError, KeyError) as e:
+                    await send({"type": "error", "message": str(e)})
+        except WebSocketDisconnect:
+            pass
+        finally:
+            await live.stop()
+
+    return app
