@@ -4,10 +4,11 @@ from __future__ import annotations
 import copy
 import logging
 import math
+import operator
 import random
 import time
 from concurrent.futures import Executor, Future
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from figgie.agents.base import Agent, GameResult, GameStartInfo
 
@@ -16,7 +17,9 @@ from .latency import LatencyPolicy
 from .market import Market
 from .observation import Observation, build_observation
 from .settle import Settlement, settle
-from .types import ACTION_TYPES, SUIT_CODE, Action, Event, GameConfig, Quote, Suit
+from .types import (
+    ACTION_TYPES, SUIT_CODE, Action, Bid, Cancel, CancelAll, Event, GameConfig, Offer, Quote, Side, Suit,
+)
 
 log = logging.getLogger(__name__)
 RECENT_TRADES = 30
@@ -34,6 +37,25 @@ class GameRecord:
     events: list[Event]
     settlement: Settlement
     beliefs: list[list[float] | None]
+    agent_stats: list[dict] = field(default_factory=list)  # 每席位计数：errors/rejections/agent 自报指标
+
+
+def normalize_action(a: object) -> Action | None:
+    """把 bot 返回的动作字段规范化（花色、方向、整数价格）；字段非法返回 None。"""
+    try:
+        if isinstance(a, (Bid, Offer)):
+            if isinstance(a.price, bool) or isinstance(a.suit, bool):
+                return None
+            return type(a)(Suit(operator.index(a.suit)), operator.index(a.price), bool(a.ioc))
+        if isinstance(a, Cancel):
+            if isinstance(a.suit, bool):
+                return None
+            return Cancel(Suit(operator.index(a.suit)), Side(a.side))
+        if isinstance(a, CancelAll):
+            return a
+    except (TypeError, ValueError):
+        return None
+    return None
 
 
 def _quote_json(q: Quote | None) -> dict | None:
@@ -70,6 +92,7 @@ class Game:
         self.market = Market(seat_hands, [cfg.starting_chips - cfg.ante] * n)
         self.rejections: list[list[tuple[int, Action, str]]] = [[] for _ in range(n)]
         self._pending: list[tuple[int, list[Action]] | None] = [None] * n
+        self.errors = [0] * n  # agent 抛异常的次数
         # 实时模式下慢速 agent（LLM）在线程里推理，时钟不等它
         self.executor = executor
         self._inflight: list[Future | None] = [None] * n
@@ -90,10 +113,19 @@ class Game:
             acts = self.agents[seat].act(obs)
         except Exception:  # bot 出错按本拍不动作处理
             log.warning("agent %s (席位 %d) 出错", self.names[seat], seat, exc_info=True)
+            self.errors[seat] += 1
             return []
         if not isinstance(acts, (list, tuple)):
             return []
-        valid = [a for a in acts if isinstance(a, ACTION_TYPES)]
+        valid: list[Action] = []
+        for a in acts:
+            if not isinstance(a, ACTION_TYPES):
+                continue
+            norm = normalize_action(a)
+            if norm is None:  # 字段非法：记为 bad_action，不让它进入引擎
+                self.rejections[seat].append((self.tick, a, "bad_action"))
+            else:
+                valid.append(norm)
         return valid[: self.cfg.max_actions_per_tick]
 
     def _decide(self, seat: int, t: int) -> None:
@@ -141,7 +173,11 @@ class Game:
             if p is None or p[0] > t:
                 continue
             for a in p[1]:
-                reason = self.market.apply(seat, a, t)
+                try:
+                    reason = self.market.apply(seat, a, t)
+                except Exception:  # 兜底：任何意外都按无效动作处理，不中断对局
+                    log.exception("applying %r for seat %d failed", a, seat)
+                    reason = "bad_action"
                 if reason is not None:
                     self.rejections[seat].append((t, a, reason))
             self._pending[seat] = None
@@ -162,6 +198,7 @@ class Game:
         s = settle(self.deck, self.market.hands, self.market.chips, self.cfg)
         final_hands = copy.deepcopy(self.market.hands)
         beliefs: list[list[float] | None] = []
+        agent_stats: list[dict] = []
         for i, a in enumerate(self.agents):
             try:
                 a.on_game_end(GameResult(i, self.deck, copy.deepcopy(self.initial_hands), copy.deepcopy(final_hands), s))
@@ -172,10 +209,16 @@ class Game:
                 beliefs.append(list(b) if b is not None else None)
             except Exception:
                 beliefs.append(None)
+            counters: dict = {"errors": self.errors[i], "rejections": len(self.rejections[i])}
+            try:
+                counters.update(a.stats() or {})
+            except Exception:
+                pass
+            agent_stats.append(counters)
         self._record = GameRecord(
             seed=self.seed, rotation=self.rotation, cfg=self.cfg, names=list(self.names), deck=self.deck,
             initial_hands=copy.deepcopy(self.initial_hands), final_hands=final_hands,
-            events=list(self.market.events), settlement=s, beliefs=beliefs,
+            events=list(self.market.events), settlement=s, beliefs=beliefs, agent_stats=agent_stats,
         )
         return self._record
 

@@ -14,10 +14,26 @@ from figgie.sim.stats import summarize
 def print_table(stats) -> None:
     print(f"{'agent':<16}{'P&L/game':>10}{'95% CI':>20}{'win':>8}{'trades':>9}{'goal%':>9}{'guess':>8}")
     for s in stats:
-        ci = f"[{s.ci_low:+.1f}, {s.ci_high:+.1f}]"
+        ci = "n/a (<2 deals)" if s.ci_low is None else f"[{s.ci_low:+.1f}, {s.ci_high:+.1f}]"
         acc = "-" if s.goal_guess_acc is None else f"{s.goal_guess_acc:.0%}"
         print(f"{s.label:<16}{s.mean_pnl:>+10.2f}{ci:>20}{s.win_rate:>8.0%}{s.trades_per_game:>9.1f}"
               f"{s.goal_share:>9.0%}{acc:>8}")
+    for s in stats:
+        note = counters_note(s.counters)
+        if note:
+            print(f"  {s.label}: {note}")
+
+
+def counters_note(c: dict) -> str:
+    """只在有异常或是 LLM 时给一行说明。"""
+    parts = []
+    if c.get("calls"):
+        parts.append(f"{c['calls']:.0f} LLM calls/game, parse failures {c.get('parse_failures', 0) / c['calls']:.0%}")
+    if c.get("errors"):
+        parts.append(f"{c['errors']:.1f} errors/game")
+    if parts:
+        parts.append(f"{c.get('rejections', 0):.1f} rejected actions/game")
+    return "; ".join(parts)
 
 
 def print_game(r) -> None:

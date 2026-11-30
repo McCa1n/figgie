@@ -95,3 +95,30 @@ def test_misbehaving_agents_do_not_break_game():
     assert g.market.bids[S].price == 5 and g.market.bids[H].price == 8
     g.run()
     assert g.done
+
+
+def test_junk_field_values_are_rejected_not_crash():
+    import numpy as np
+
+    from figgie.engine.types import Cancel, Side
+    from figgie.sim.storage import record_to_json
+
+    junk = Scripted({0: [Bid(7, 5), Bid("H", 5), Cancel(9, Side.BID), Offer(-1, 5),
+                         Bid(S, True), Bid(S, np.int64(5))],
+                     1: [Cancel(S, "bid")]})
+    g = Game([junk, Scripted(), Scripted(), Scripted()], FAST, seed=4, deal_override=HANDS)
+    rec = g.run()
+    assert g.done and g.market.bids[S] is None  # np.int64 价格被接受后又被 Cancel(S,"bid") 撤掉
+    assert sum(r[2] == "bad_action" for r in g.rejections[0]) == 5
+    assert any(e.kind == "cancel" and e.side is Side.BID for e in rec.events)
+    record_to_json(rec)  # 不再因为字符串 side 失败
+
+
+def test_record_counts_errors_and_rejections():
+    class Boom(Agent):
+        def act(self, obs):
+            raise RuntimeError("boom")
+
+    g = Game([Boom(), Scripted({0: [Bid(S, 0)]}), Scripted(), Scripted()], FAST, seed=4, deal_override=HANDS)
+    rec = g.run()
+    assert rec.agent_stats[0]["errors"] == 4 and rec.agent_stats[1]["rejections"] == 1

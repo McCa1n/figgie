@@ -99,6 +99,7 @@ def create_app() -> FastAPI:
     async def ws_live(ws: WebSocket) -> None:
         await ws.accept()
         live: LiveManager = app.state.live
+        owner = object()  # 代表这条连接
 
         async def send(msg: dict) -> None:
             await ws.send_json(msg)
@@ -107,12 +108,12 @@ def create_app() -> FastAPI:
             while True:
                 msg = await ws.receive_json()
                 kind = msg.get("type")
-                table = live.table
+                table = live.controls(owner)
                 try:
                     if kind == "start":
-                        await live.start(msg, send)
+                        await live.start(msg, send, owner)
                     elif table is None:
-                        await send({"type": "error", "message": "No game has been started"})
+                        await send({"type": "error", "message": "No game is running in this tab"})
                     elif kind == "action":
                         table.submit(msg.get("action") or {})
                     elif kind == "pause":
@@ -122,12 +123,12 @@ def create_app() -> FastAPI:
                     elif kind == "reveal":
                         table.reveal = bool(msg.get("on"))
                     elif kind == "stop":
-                        await live.stop()
-                except (ValueError, KeyError) as e:
+                        await live.stop(owner)
+                except Exception as e:  # 任何坏输入都回一条错误，而不是断开连接
                     await send({"type": "error", "message": str(e)})
         except WebSocketDisconnect:
             pass
         finally:
-            await live.stop()
+            await live.stop(owner)
 
     return app

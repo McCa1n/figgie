@@ -109,6 +109,12 @@ function onMessage(m) {
   } else if (m.type === "rejected") {
     flash(m.message);
   } else if (m.type === "error") {
+    if (m.message.includes("another tab") || m.message.includes("internal error")) {
+      endLiveUi();
+      $("clock").textContent = "";
+      alert(m.message);
+      return;
+    }
     flash(m.message);
   } else if (m.type === "end") {
     endLiveUi();
@@ -220,32 +226,46 @@ function renderStats(stats, caption) {
   const rows = stats.map((s) => `<tr>
     <td>${esc(s.label)}</td>
     <td class="${s.mean_pnl >= 0 ? "pos" : "neg"}">${signed(s.mean_pnl)}</td>
-    <td>[${signed(s.ci_low, 1)}, ${signed(s.ci_high, 1)}]</td>
+    <td>${s.ci_low === null ? "n/a (need ≥ 2 deals)" : `[${signed(s.ci_low, 1)}, ${signed(s.ci_high, 1)}]`}</td>
     <td>${pct(s.win_rate)}</td><td>${s.trades_per_game.toFixed(1)}</td>
     <td>${pct(s.goal_share)}</td><td>${pct(s.goal_guess_acc)}</td></tr>`).join("");
   $("stats-result").innerHTML = `<p class="hint">${esc(caption)}</p>
     <table class="stats"><tr><th>Agent</th><th>P&amp;L / game</th><th>95% CI</th><th>Win rate</th><th>Trades / game</th><th>Goal-card share</th><th>Goal guessed</th></tr>${rows}</table>
-    ${pnlChart(stats)}`;
+    ${notes(stats)}${pnlChart(stats)}`;
+}
+
+// 有异常或是 LLM 时，在表格下面给一行说明（LLM 非法率在这里可见）
+function notes(stats) {
+  const lines = stats.map((s) => {
+    const c = s.counters || {};
+    const parts = [];
+    if (c.calls) parts.push(`${c.calls.toFixed(0)} LLM calls/game, parse failures ${pct((c.parse_failures || 0) / c.calls)}`);
+    if (c.errors) parts.push(`${c.errors.toFixed(1)} errors/game`);
+    if (parts.length) parts.push(`${(c.rejections || 0).toFixed(1)} rejected actions/game`);
+    return parts.length ? `<li><b>${esc(s.label)}</b>: ${parts.join("; ")}</li>` : "";
+  }).join("");
+  return lines ? `<ul class="hint">${lines}</ul>` : "";
 }
 
 // 横向条形图：平均盈亏 ± 95% 区间，零线居中，盈利蓝、亏损红（方向本身也表达正负）
 function pnlChart(stats) {
   const W = 720, rowH = 30, left = 130, right = 70, top = 10;
   const H = top + stats.length * rowH + 24;
-  const ext = Math.max(10, ...stats.map((s) => Math.max(Math.abs(s.ci_low), Math.abs(s.ci_high))));
+  const ext = Math.max(10, ...stats.map((s) => Math.max(Math.abs(s.ci_low ?? s.mean_pnl), Math.abs(s.ci_high ?? s.mean_pnl))));
   const x = (v) => left + ((v + ext) / (2 * ext)) * (W - left - right);
   const bars = stats.map((s, i) => {
     const y = top + i * rowH + 6, h = rowH - 12;
     const x0 = x(0), x1 = x(s.mean_pnl);
     const color = s.mean_pnl >= 0 ? "var(--gain)" : "var(--loss)";
-    const tip = `${s.label}: ${signed(s.mean_pnl)}, 95% CI [${signed(s.ci_low, 1)}, ${signed(s.ci_high, 1)}]`;
+    const hasCi = s.ci_low !== null;
+    const tip = `${s.label}: ${signed(s.mean_pnl)}` + (hasCi ? `, 95% CI [${signed(s.ci_low, 1)}, ${signed(s.ci_high, 1)}]` : "");
     return `<g><title>${esc(tip)}</title>
       <rect x="0" y="${y - 4}" width="${W}" height="${rowH}" fill="transparent"/>
       <text x="${left - 10}" y="${y + h / 2 + 4}" text-anchor="end">${esc(s.label)}</text>
       <rect x="${Math.min(x0, x1)}" y="${y}" width="${Math.max(1, Math.abs(x1 - x0))}" height="${h}" rx="3" fill="${color}"/>
-      <line x1="${x(s.ci_low)}" x2="${x(s.ci_high)}" y1="${y + h / 2}" y2="${y + h / 2}" stroke="var(--ink-2)" stroke-width="1.5"/>
+      ${hasCi ? `<line x1="${x(s.ci_low)}" x2="${x(s.ci_high)}" y1="${y + h / 2}" y2="${y + h / 2}" stroke="var(--ink-2)" stroke-width="1.5"/>
       <line x1="${x(s.ci_low)}" x2="${x(s.ci_low)}" y1="${y + 3}" y2="${y + h - 3}" stroke="var(--ink-2)" stroke-width="1.5"/>
-      <line x1="${x(s.ci_high)}" x2="${x(s.ci_high)}" y1="${y + 3}" y2="${y + h - 3}" stroke="var(--ink-2)" stroke-width="1.5"/>
+      <line x1="${x(s.ci_high)}" x2="${x(s.ci_high)}" y1="${y + 3}" y2="${y + h - 3}" stroke="var(--ink-2)" stroke-width="1.5"/>` : ""}
       <text x="${W - right + 8}" y="${y + h / 2 + 4}">${signed(s.mean_pnl, 1)}</text></g>`;
   }).join("");
   const axisY = top + stats.length * rowH;

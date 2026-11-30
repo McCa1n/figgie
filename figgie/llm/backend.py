@@ -27,14 +27,26 @@ class FakeBackend:
 # 同一模型只加载一次（一桌多个 LLM 席位时共享权重）
 _CACHE: dict[tuple[str, str], tuple[object, object]] = {}
 _LOAD_LOCK = threading.Lock()
+_GEN_LOCK = threading.Lock()  # 共享模型和分词器不能被两个线程同时用
+
+
+def weights_cached(model_name: str = DEFAULT_MODEL) -> bool:
+    """权重是否已在本地 Hugging Face 缓存里（不联网）。"""
+    try:
+        from huggingface_hub import try_to_load_from_cache
+    except ImportError:
+        return False
+    return isinstance(try_to_load_from_cache(model_name, "config.json"), str)
 
 
 class TransformersBackend:
-    def __init__(self, model_name: str = DEFAULT_MODEL, max_new_tokens: int = 96, dtype: str = "auto") -> None:
+    def __init__(self, model_name: str = DEFAULT_MODEL, max_new_tokens: int = 96, dtype: str = "auto",
+                 local_files_only: bool = True) -> None:
         self.model_name = model_name
         self.max_new_tokens = max_new_tokens
         self.dtype = dtype
-        self._gen_lock = threading.Lock()
+        self.local_files_only = local_files_only  # 默认只用本地缓存；下载只在 smoke 命令里显式进行
+        self._gen_lock = _GEN_LOCK
 
     def _load(self) -> tuple[object, object]:
         key = (self.model_name, self.dtype)
@@ -44,8 +56,9 @@ class TransformersBackend:
                 from transformers import AutoModelForCausalLM, AutoTokenizer
 
                 torch_dtype = {"auto": "auto", "float32": torch.float32, "bfloat16": torch.bfloat16}[self.dtype]
-                tok = AutoTokenizer.from_pretrained(self.model_name)
-                model = AutoModelForCausalLM.from_pretrained(self.model_name, torch_dtype=torch_dtype)
+                tok = AutoTokenizer.from_pretrained(self.model_name, local_files_only=self.local_files_only)
+                model = AutoModelForCausalLM.from_pretrained(self.model_name, torch_dtype=torch_dtype,
+                                                             local_files_only=self.local_files_only)
                 model.eval()
                 _CACHE[key] = (tok, model)
             return _CACHE[key]

@@ -8,5 +8,13 @@ from .registry import register_lazy
 
 # 依赖较重的 agent 懒加载：真正用到时才导入 torch / transformers
 register_lazy("rl_ppo", "figgie.rl.agent", "RLAgent", available=lambda: default_model_path().exists())
-register_lazy("qwen_llm", "figgie.llm.agent", "LLMAgent", slow=True,
-              available=lambda: importlib.util.find_spec("transformers") is not None)
+def _llm_available() -> bool:
+    """装了 transformers 且权重已在本地缓存才可选，避免选中后悄悄下载 4 GB。"""
+    if importlib.util.find_spec("transformers") is None:
+        return False
+    from figgie.llm import backend
+
+    return backend.weights_cached()
+
+
+register_lazy("qwen_llm", "figgie.llm.agent", "LLMAgent", slow=True, available=_llm_available)

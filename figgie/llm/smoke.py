@@ -24,7 +24,7 @@ def main(argv: list[str] | None = None) -> None:
     for _ in range(40):
         game.step()
     msgs = build_messages(game.observe(0), game.names)
-    backend = TransformersBackend(a.model, dtype=a.dtype)
+    backend = TransformersBackend(a.model, dtype=a.dtype, local_files_only=False)  # 这里允许下载
     t0 = time.perf_counter()
     backend._load()
     print(f"model loaded in {time.perf_counter() - t0:.1f}s ({a.model}, dtype={a.dtype})")

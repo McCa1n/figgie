@@ -51,3 +51,7 @@ class Agent:
     def belief(self) -> list[float] | None:
         """可选：按 Suit 索引的 P(该花色是目标)。"""
         return None
+
+    def stats(self) -> dict | None:
+        """可选：自报计数（如 LLM 的调用次数、解析失败次数），写进对局记录并汇总到统计。"""
+        return None

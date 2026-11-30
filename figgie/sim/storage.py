@@ -49,6 +49,7 @@ def record_to_json(r: GameRecord) -> dict:
             "bonus_payouts": s.bonus_payouts, "final_chips": s.final_chips, "pnl": s.pnl,
         },
         "beliefs": r.beliefs,
+        "agent_stats": r.agent_stats,
     }
 
 
@@ -69,6 +70,7 @@ def record_from_json(d: dict) -> GameRecord:
         settlement=Settlement(Suit(s["goal"]), s["goal_counts"], s["card_payouts"], s["bonus_payouts"],
                               s["final_chips"], s["pnl"]),
         beliefs=d["beliefs"],
+        agent_stats=d.get("agent_stats", []),
     )
 
 

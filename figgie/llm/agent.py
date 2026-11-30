@@ -50,4 +50,4 @@ class LLMAgent(Agent):
         return actions[:MAX_ACTIONS]
 
     def stats(self) -> dict:
-        return {"calls": self.calls, "parse_failures": self.parse_failures, "rejections": self.rejections}
+        return {"calls": self.calls, "parse_failures": self.parse_failures}

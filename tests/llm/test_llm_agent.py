@@ -27,3 +27,17 @@ def test_llm_agent_plays_full_game_with_fake_backend():
 def test_qwen_registered_as_slow():
     spec = {a["name"]: a for a in list_agents()}["qwen_llm"]
     assert spec["slow"] is True
+
+
+def test_qwen_unavailable_until_weights_cached(monkeypatch):
+    import figgie.llm.backend as backend
+
+    monkeypatch.setattr(backend, "weights_cached", lambda name=backend.DEFAULT_MODEL: False)
+    spec = {a["name"]: a for a in list_agents()}["qwen_llm"]
+    assert spec["available"] is False
+
+
+def test_generation_lock_is_shared():
+    from figgie.llm.backend import TransformersBackend
+
+    assert TransformersBackend()._gen_lock is TransformersBackend()._gen_lock

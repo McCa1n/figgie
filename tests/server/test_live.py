@@ -28,7 +28,7 @@ def test_spectate_game_streams_and_ends(tmp_path, monkeypatch):
         assert len(end["result"]["pnl"]) == 4 and abs(sum(end["result"]["pnl"])) < 1e-6
 
 
-def test_human_rejection_has_chinese_message(tmp_path, monkeypatch):
+def test_human_rejection_has_message(tmp_path, monkeypatch):
     monkeypatch.setenv("FIGGIE_RUNS_DIR", str(tmp_path))
     with TestClient(create_app()).websocket_connect("/ws/live") as ws:
         ws.send_json({"type": "start", "opponents": ["random"] * 3, "human": True,
@@ -78,3 +78,20 @@ def test_pause_freezes_clock():
         while nxt.get("paused"):
             nxt = recv_until(ws, "state")
         assert nxt["tick"] <= paused["tick"] + 2  # 没有补跑暂停期间的 6 拍
+
+
+def test_closing_other_tab_keeps_my_game():
+    app = create_app()
+    client = TestClient(app)
+    start = {"type": "start", "opponents": ["random"] * 4, "human": False,
+             "speed": "instant", "duration_s": 60, "tick_ms": 50}
+    with client.websocket_connect("/ws/live") as b:
+        with client.websocket_connect("/ws/live") as a:
+            a.send_json(start)
+            recv_until(a, "state")
+            b.send_json(start)
+            recv_until(b, "state")
+            assert "another tab" in recv_until(a, "error")["message"]
+        time.sleep(0.3)
+        assert app.state.live.running_count() == 1
+        assert recv_until(b, "state")["tick"] >= 0

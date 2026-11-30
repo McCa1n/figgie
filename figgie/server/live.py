@@ -123,7 +123,11 @@ class LiveTable:
                 save_live_game(rec, self.human_seat)
                 await self.send({"type": "end", "result": result_json(rec), "human_seat": self.human_seat})
         except Exception:
-            log.info("实时对局结束（连接断开或出错）", exc_info=True)
+            log.exception("实时对局异常结束")
+            try:
+                await self.send({"type": "error", "message": "The game stopped because of an internal error."})
+            except Exception:
+                pass
         finally:
             self.stopped = True
             self.executor.shutdown(wait=False, cancel_futures=True)
@@ -135,18 +139,47 @@ class LiveManager:
     def __init__(self) -> None:
         self.table: LiveTable | None = None
         self.task: asyncio.Task | None = None
+        self.owner: object | None = None  # 开这张桌的连接
+        self._lock: asyncio.Lock | None = None
 
-    async def start(self, msg: dict, send: Send) -> None:
-        await self.stop()
+    def _get_lock(self) -> asyncio.Lock:
+        if self._lock is None:
+            self._lock = asyncio.Lock()
+        return self._lock
+
+    def controls(self, owner: object) -> LiveTable | None:
+        """只有开桌的连接能操作这张桌。"""
+        return self.table if self.table is not None and owner is self.owner else None
+
+    async def start(self, msg: dict, send: Send, owner: object | None = None) -> None:
+        async with self._get_lock():
+            await self._start(msg, send, owner)
+
+    async def _start(self, msg: dict, send: Send, owner: object | None) -> None:
+        old = self.table
+        if old is not None and self.owner is not owner and not old.stopped:
+            try:
+                await old.send({"type": "error", "message": "This game was replaced by a game started in another tab."})
+            except Exception:
+                pass
+        await self._stop()
         cfg = GameConfig(duration_s=float(msg.get("duration_s", 240.0)), tick_ms=int(msg.get("tick_ms", 250)))
         seed = msg.get("seed")
         if seed is None:
             seed = random.randrange(1 << 30)
         self.table = LiveTable(list(msg.get("opponents", [])), bool(msg.get("human", True)),
                                str(msg.get("speed", "instant")), cfg, int(seed), send)
+        self.owner = owner
         self.task = asyncio.create_task(self.table.run())
 
-    async def stop(self) -> None:
+    async def stop(self, owner: object | None = None) -> None:
+        """owner 给定时只停自己开的桌。"""
+        async with self._get_lock():
+            if owner is not None and owner is not self.owner:
+                return
+            await self._stop()
+
+    async def _stop(self) -> None:
         if self.table is not None:
             self.table.stop()
         if self.task is not None:
@@ -155,7 +188,7 @@ class LiveManager:
                 await self.task
             except BaseException:  # noqa: BLE001  取消或已出错都可以忽略
                 pass
-        self.table, self.task = None, None
+        self.table, self.task, self.owner = None, None, None
 
     def running_count(self) -> int:
         return int(self.task is not None and not self.task.done())
