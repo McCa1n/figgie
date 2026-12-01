@@ -1,6 +1,7 @@
 """rl_lstm：加载 v3 LSTM 模型上桌。belief() 返回辅助头读出的目标花色概率。"""
 from __future__ import annotations
 
+import multiprocessing
 from pathlib import Path
 
 import torch
@@ -21,6 +22,8 @@ class LSTMAgent(Agent):
 
     def __init__(self, seed: int | None = None, model_path: str | None = None, greedy: bool = True) -> None:
         super().__init__(seed)
+        if multiprocessing.parent_process() is not None:
+            torch.set_num_threads(1)  # 批量统计的子进程里限制线程，避免 14 个进程互相抢 CPU
         self.net, self.meta = load(Path(model_path) if model_path else lstm_model_path())
         self.greedy = greedy
         self.decision_ticks = int(self.meta["decision_ticks"])
