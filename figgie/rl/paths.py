@@ -11,3 +11,7 @@ def default_model_path() -> Path:
 
 def lstm_model_path() -> Path:
     return Path(os.environ.get("FIGGIE_LSTM_MODEL", "models/rl/lstm.pt"))
+
+
+def lstm2_model_path() -> Path:
+    return Path(os.environ.get("FIGGIE_LSTM2_MODEL", "models/rl/lstm2.pt"))
