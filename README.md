@@ -39,14 +39,24 @@ python -m venv .venv --system-site-packages
 
 - `ev_bot`：基于 `figgie/agents/ev.py` 多数奖金边际价值模型交易，并及时撤掉过时挂单。
 
-## 训练 GBDT 读盘模型（gbdt）
+## 训练 GBDT 读盘与价值模型（gbdt / gbdt_v2 / gbdt_val）
+
+v1 读盘模型（`gbdt`）：
 
 ```powershell
 .venv\Scripts\python -m figgie.ml.dataset --games 6000 --every 24 --workers 14 --out data/ml/goal_v1.npz
 .venv\Scripts\python -m figgie.ml.train_goal --data data/ml/goal_v1.npz --out models/ml/goal_gbdt.joblib
 ```
 
-模型存到 `models/ml/goal_gbdt.joblib` 后，`gbdt` 会出现在可选 agent 里（评测报告写到 `models/ml/goal_report.json`）。
+v2 DAgger 数据集与进阶模型（`gbdt_v2` 3 类校准读盘 + 反竞价战交易层；`gbdt_val` 两阶段事后边际收益回归）：
+
+```powershell
+.venv\Scripts\python -m figgie.ml.dataset_v2 --games 5000 --every 24 --workers 8 --out data/ml/round2_v2.npz
+.venv\Scripts\python -m figgie.ml.train_goal_v2 --data data/ml/round2_v2.npz --out models/ml/goal_gbdt_v2.joblib
+.venv\Scripts\python -m figgie.ml.train_val --data data/ml/round2_v2.npz --out models/ml/val_gbdt.joblib
+```
+
+模型分别存到 `models/ml/goal_gbdt.joblib`、`models/ml/goal_gbdt_v2.joblib`、`models/ml/val_gbdt.joblib` 后，对应的 `gbdt`、`gbdt_v2`、`gbdt_val` 会出现在可选 agent 里。
 
 ## 训练 RL 模型
 

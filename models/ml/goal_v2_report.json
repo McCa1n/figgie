@@ -1,0 +1,77 @@
+{
+  "feature_version": "goal-v2",
+  "train_rows": 2400000,
+  "cal_rows": 320000,
+  "test_rows": 480000,
+  "n_iter": 800,
+  "temp": 1.46,
+  "elapsed_s": 340.7,
+  "buckets": [
+    {
+      "bucket": "<0.05",
+      "count": 6000,
+      "v2_logloss": 1.1667532499591495,
+      "v2_acc": 0.4821666666666667,
+      "count8v10_acc": 0.6985,
+      "tracker_logloss": 1.305296177914312,
+      "tracker_acc": 0.43966666666666665,
+      "static_logloss": 1.3103378847189053,
+      "static_acc": 0.37933333333333336
+    },
+    {
+      "bucket": "~0.25",
+      "count": 12000,
+      "v2_logloss": 0.9636218149918888,
+      "v2_acc": 0.6011666666666666,
+      "count8v10_acc": 0.74775,
+      "tracker_logloss": 1.2948599042955662,
+      "tracker_acc": 0.51075,
+      "static_logloss": 1.3103378847189056,
+      "static_acc": 0.37933333333333336
+    },
+    {
+      "bucket": "~0.50",
+      "count": 12000,
+      "v2_logloss": 0.9439898371947247,
+      "v2_acc": 0.6135833333333334,
+      "count8v10_acc": 0.74775,
+      "tracker_logloss": 1.2757071634707333,
+      "tracker_acc": 0.5216666666666666,
+      "static_logloss": 1.3103378847189056,
+      "static_acc": 0.37933333333333336
+    },
+    {
+      "bucket": "~0.75",
+      "count": 12000,
+      "v2_logloss": 0.9218814407444131,
+      "v2_acc": 0.6236666666666667,
+      "count8v10_acc": 0.7516666666666667,
+      "tracker_logloss": 1.2625286277823735,
+      "tracker_acc": 0.5306666666666666,
+      "static_logloss": 1.3103378847189056,
+      "static_acc": 0.37933333333333336
+    },
+    {
+      "bucket": ">=0.95",
+      "count": 6000,
+      "v2_logloss": 0.9106057067747015,
+      "v2_acc": 0.628,
+      "count8v10_acc": 0.7568333333333334,
+      "tracker_logloss": 1.2564105539777066,
+      "tracker_acc": 0.5365,
+      "static_logloss": 1.3103378847189053,
+      "static_acc": 0.37933333333333336
+    },
+    {
+      "bucket": "all",
+      "count": 120000,
+      "v2_logloss": 0.9527884921750353,
+      "v2_acc": 0.606225,
+      "count8v10_acc": 0.7470333333333333,
+      "tracker_logloss": 1.276455484684193,
+      "tracker_acc": 0.5177083333333333,
+      "static_logloss": 1.3103378847189053,
+      "static_acc": 0.37933333333333336
+    }
+  ]
+}
