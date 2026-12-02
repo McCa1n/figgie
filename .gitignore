@@ -8,3 +8,7 @@ models/rl/*.csv
 *.egg-info/
 models/rl/*.out
 models/rl/*.tmp
+models/rl/lstm2_league/
+data/
+models/ml/*.joblib
+models/ml/*.tmp

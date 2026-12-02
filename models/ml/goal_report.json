@@ -1,0 +1,71 @@
+{
+  "feature_version": "goal-v1",
+  "train_rows": 3072000,
+  "test_rows": 768000,
+  "train_games": 4800,
+  "test_games": 1200,
+  "n_iter": 400,
+  "elapsed_s": 47.3,
+  "buckets": [
+    {
+      "bucket": "<0.05",
+      "count": 9600,
+      "gbdt_logloss": 1.146302476547973,
+      "gbdt_acc": 0.4915625,
+      "tracker_logloss": 1.2206215858459473,
+      "tracker_acc": 0.4675,
+      "static_logloss": 1.3068487644195557,
+      "static_acc": 0.3883333333333333
+    },
+    {
+      "bucket": "~0.25",
+      "count": 19200,
+      "gbdt_logloss": 0.9899494870561611,
+      "gbdt_acc": 0.59265625,
+      "tracker_logloss": 1.1636513471603394,
+      "tracker_acc": 0.5395833333333333,
+      "static_logloss": 1.3068487644195557,
+      "static_acc": 0.3883333333333333
+    },
+    {
+      "bucket": "~0.50",
+      "count": 19200,
+      "gbdt_logloss": 0.9797606226202186,
+      "gbdt_acc": 0.595,
+      "tracker_logloss": 1.1775294542312622,
+      "tracker_acc": 0.5368229166666667,
+      "static_logloss": 1.3068487644195557,
+      "static_acc": 0.3883333333333333
+    },
+    {
+      "bucket": "~0.75",
+      "count": 19200,
+      "gbdt_logloss": 0.961516594445925,
+      "gbdt_acc": 0.5972395833333334,
+      "tracker_logloss": 1.1709532737731934,
+      "tracker_acc": 0.5366666666666666,
+      "static_logloss": 1.3068487644195557,
+      "static_acc": 0.3883333333333333
+    },
+    {
+      "bucket": ">=0.95",
+      "count": 9600,
+      "gbdt_logloss": 0.9615459492563748,
+      "gbdt_acc": 0.5919791666666666,
+      "tracker_logloss": 1.1746506690979004,
+      "tracker_acc": 0.535625,
+      "static_logloss": 1.3068487644195557,
+      "static_acc": 0.3883333333333333
+    },
+    {
+      "bucket": "all",
+      "count": 192000,
+      "gbdt_logloss": 0.9846337607584291,
+      "gbdt_acc": 0.5893020833333333,
+      "tracker_logloss": 1.1714736223220825,
+      "tracker_acc": 0.5343802083333333,
+      "static_logloss": 1.3068487644195557,
+      "static_acc": 0.3883333333333333
+    }
+  ]
+}
