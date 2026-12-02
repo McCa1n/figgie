@@ -1,8 +1,8 @@
 # Figgie 复刻 + Bot 竞技场
 
-Jane Street 纸牌交易游戏 Figgie 的 Python 复刻：节拍引擎、多类规则 bot、EV 边际价值模型、GBDT 读盘/定价模型、PPO/LSTM 强化学习模型、Qwen3-1.7B 模型，以及能上桌、跑统计、看回放的网页（英文界面）。
+**中文** | [English](README.en.md)
 
-设计文档：`docs/superpowers/specs/2026-12-01-figgie-design.md`
+Jane Street 纸牌交易游戏 Figgie 的 Python 复刻：节拍引擎、多类规则 bot、EV 边际价值模型、GBDT 读盘/定价模型、PPO/LSTM 强化学习模型、Qwen3-1.7B 模型，以及能上桌、跑统计、看回放的网页（英文界面）。
 
 ## 设计思路、迭代问题与解决方法
 
