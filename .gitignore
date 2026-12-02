@@ -12,3 +12,5 @@ models/rl/lstm2_league/
 data/
 models/ml/*.joblib
 models/ml/*.tmp
+.claude/
+.superpowers/
