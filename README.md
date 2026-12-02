@@ -23,13 +23,30 @@ python -m venv .venv --system-site-packages
 - **Stats**：选阵容和牌副数跑复式统计，结果带 95% 置信区间；下面是 My games（你的战绩）和 Past runs。
 - **Replay**：回放统计里保存的对局（每次运行存前 50 局）或你自己打过的局。
 
-## 命令行批量统计
+## 命令行批量统计与基准评测
 
 ```powershell
 .venv\Scripts\python -m figgie.sim.run --agents bayes,market_maker,sniper,long_suit --deals 500
 ```
 
 `--show` 打印第一局的成交和结算，`--no-save` 不写入 `runs/`。
+
+固定阵容与同桌对抗基准评测（结果存到 `runs/bench/`）：
+
+```powershell
+.venv\Scripts\python -m figgie.sim.bench --candidates ev_bot,gbdt,rl_lstm,rl_lstm2 --deals 300 --seed 12345
+```
+
+- `ev_bot`：基于 `figgie/agents/ev.py` 多数奖金边际价值模型交易，并及时撤掉过时挂单。
+
+## 训练 GBDT 读盘模型（gbdt）
+
+```powershell
+.venv\Scripts\python -m figgie.ml.dataset --games 6000 --every 24 --workers 14 --out data/ml/goal_v1.npz
+.venv\Scripts\python -m figgie.ml.train_goal --data data/ml/goal_v1.npz --out models/ml/goal_gbdt.joblib
+```
+
+模型存到 `models/ml/goal_gbdt.joblib` 后，`gbdt` 会出现在可选 agent 里（评测报告写到 `models/ml/goal_report.json`）。
 
 ## 训练 RL 模型
 
@@ -38,6 +55,20 @@ python -m venv .venv --system-site-packages
 ```
 
 模型存到 `models/rl/ppo.pt` 后，`rl_ppo` 会出现在可选 agent 里。`--shaping` 打开按估值变化的奖励塑形。
+
+训练第一轮 LSTM 模型（`rl_lstm`）：
+
+```powershell
+.venv\Scripts\python -m figgie.rl.lstm.train --total-steps 5000000
+```
+
+训练第二轮 LSTM v2 模型（`rl_lstm2`，支持 EV 边际价值、多进程采样与自博弈联赛）：
+
+```powershell
+.venv\Scripts\python -m figgie.rl.lstm2.train --goal-source gbdt --total-steps 30000000 --max-hours 2.5
+```
+
+模型存到 `models/rl/lstm2.pt` 后，`rl_lstm2` 会出现在可选 agent 里。
 
 ## Hugging Face 模型（qwen_llm）
 
