@@ -40,34 +40,67 @@ class ValueAgent(Agent):
     def belief(self) -> list[float] | None:
         return goal_probs(self.post) if self.post else None
 
-    def take_action(self, obs: Observation, edge: float) -> Action | None:
-        """找最划算的一笔吃单：对手卖价 ≤ v−edge 就买，对手买价 ≥ v+edge 就卖。"""
+    def take_action(
+        self,
+        obs: Observation,
+        edge: float,
+        buy_values: Sequence[float] | None = None,
+        sell_values: Sequence[float] | None = None,
+    ) -> Action | None:
+        """找最划算的一笔吃单：对手卖价 ≤ v_buy−edge 就买，对手买价 ≥ v_sell+edge 就卖。"""
+        bvals = self.values if buy_values is None else buy_values
+        svals = self.values if sell_values is None else sell_values
         me, best, best_gain = obs.seat, None, 0.0
         for s in Suit:
-            v = self.values[s]
+            bv, sv = bvals[s], svals[s]
             off, bid = obs.offers[s], obs.bids[s]
-            if off is not None and off.player != me and off.price <= v - edge and off.price <= obs.chips[me]:
-                gain = v - off.price
+            if off is not None and off.player != me and off.price <= bv - edge and off.price <= obs.chips[me]:
+                gain = bv - off.price
                 if gain > best_gain:
                     best, best_gain = Bid(s, off.price, ioc=True), gain
-            if bid is not None and bid.player != me and obs.hand[s] > 0 and bid.price >= v + edge:
-                gain = bid.price - v
+            if bid is not None and bid.player != me and obs.hand[s] > 0 and bid.price >= sv + edge:
+                gain = bid.price - sv
                 if gain > best_gain:
                     best, best_gain = Offer(s, bid.price, ioc=True), gain
         return best
 
-    def quote_actions(self, obs: Observation, edge: float, shift: Sequence[float] = (0, 0, 0, 0)) -> list[Action]:
+    def quote_actions(
+        self,
+        obs: Observation,
+        edge: float,
+        shift: Sequence[float] = (0, 0, 0, 0),
+        buy_values: Sequence[float] | None = None,
+        sell_values: Sequence[float] | None = None,
+    ) -> list[Action]:
         """围绕估值双边挂单；只在能改善最优价、不交叉、且自己不是该侧最优时才挂。"""
+        bvals = self.values if buy_values is None else buy_values
+        svals = self.values if sell_values is None else sell_values
         me, acts = obs.seat, []
         for s in Suit:
-            v = self.values[s] + shift[s]
+            bv, sv = bvals[s] + shift[s], svals[s] + shift[s]
             bid, off = obs.bids[s], obs.offers[s]
-            b = math.floor(v - edge)
-            if 1 <= b <= obs.chips[me] and not (bid is not None and bid.player == me):
-                if (bid is None or b > bid.price) and (off is None or b < off.price):
-                    acts.append(Bid(s, b))
-            a = max(1, math.ceil(v + edge))
-            if obs.hand[s] > 0 and not (off is not None and off.player == me):
-                if (off is None or a < off.price) and (bid is None or a > bid.price):
-                    acts.append(Offer(s, a))
+            b = math.floor(bv - edge)
+            a = max(1, math.ceil(sv + edge))
+            want_bid = (
+                1 <= b <= obs.chips[me]
+                and not (bid is not None and bid.player == me)
+                and (bid is None or b > bid.price)
+                and (off is None or b < off.price)
+            )
+            want_offer = (
+                obs.hand[s] > 0
+                and not (off is not None and off.player == me)
+                and (off is None or a < off.price)
+                and (bid is None or a > bid.price)
+            )
+            if want_bid and want_offer and b >= a:
+                # 避免同一拍同时挂出交叉买卖单触发 self_cross
+                if bv >= sv:
+                    want_offer = False
+                else:
+                    want_bid = False
+            if want_bid:
+                acts.append(Bid(s, b))
+            if want_offer:
+                acts.append(Offer(s, a))
         return acts
