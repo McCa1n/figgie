@@ -1,100 +1,100 @@
-# Figgie 复刻 + Bot 竞技场
+# Figgie Simulator & Bot Arena
 
-**中文** | [English](README.en.md)
+**English** | [中文](README.zh.md)
 
-Jane Street 纸牌交易游戏 Figgie 的 Python 复刻：节拍引擎、多类规则 bot、EV 边际价值模型、GBDT 读盘/定价模型、PPO/LSTM 强化学习模型、Qwen3-1.7B 模型，以及能上桌、跑统计、看回放的网页（英文界面）。
+A Python recreation of Jane Street's card-trading game **Figgie**, featuring a tick-based order-book engine, rule-based bots, an exact majority-bonus EV model, GBDT goal-reading and marginal-value pricing models, recurrent PPO/LSTM RL agents, and a web UI for live play, duplicate statistics, and game replay.
 
-## 设计思路、迭代问题与解决方法
+## Design Rationale, Findings & Solutions
 
-### 第一轮：引擎复刻、动态贝叶斯与 LSTM RL 初版
+### Round 1: Engine, Dynamic Bayesian Tracker, and Initial RL
 
-- **盘口与引擎（`figgie/engine/`）**：4/5 人 240 秒节拍制（250 ms/拍，共 960 拍），每花色保留最优一档买卖价，成交后清盘；终局每张目标牌付 \$10，剩余底池奖金（\$100 或 \$120）由目标牌最多者平分。
-- **动态信念（`figgie/agents/belief.py`）**：`BeliefTracker` 结合开局手牌多元超几何似然、对手卖出暴露牌的硬约束以及报价流（每对手每花色最高买价 / 最低卖价）实时更新 12 种牌堆后验，目标花色终局猜中率从纯手牌的 ~39% 提升到 ~53%–57%。
-- **第一轮 RL（`rl_ppo` / `rl_lstm`）**：`rl_lstm` 在 MLP 基础上改为循环 PPO + 牌堆/对手手牌辅助头 + 分花色动作空间。但在 300 副牌评测中，`rl_lstm` 场均 P&L 仅 `-0.66 ~ +2.96`，明显弱于 `bayes`（L1 `+13.73`），且场均仅成交 1.2–2.0 笔。
+- **Engine (`figgie/engine/`)**: 4- or 5-player 240-second tick loop (250 ms/tick, 960 ticks). Each suit keeps the single best bid and offer; every trade clears all active quotes across all suits. At settlement, each goal card pays \$10 and the remaining pot bonus (\$100 or \$120) is split among the players holding the most goal cards.
+- **Dynamic Belief (`figgie/agents/belief.py`)**: `BeliefTracker` combines the exact multivariate hypergeometric likelihood of the starting hand, hard constraints from cards revealed when opponents sell from their initial hands, and order-flow signals (each opponent's highest observed bid and lowest observed offer per suit) to update the posterior over all 12 deck configurations. End-of-game goal accuracy improved from ~39% (hand-only) to ~53%–57%.
+- **Initial RL (`rl_ppo` / `rl_lstm`)**: `rl_lstm` upgraded the MLP baseline to recurrent PPO with per-suit sub-actions and auxiliary heads predicting the true deck and opponents' hands. However, in 300-deal duplicate benchmarks `rl_lstm` achieved only `-0.66 ~ +2.96` P&L/game with 1.2–2.0 trades/game, trailing `bayes` (`+13.73` in L1).
 
-### 第二轮：定位的 4 个核心问题与解决方法
+### Round 2: Four Key Issues Diagnosed and Resolved
 
-#### 问题 1：线性单价模型失真 → `ev.py` + `ev_bot`
-- **情况**：第一轮 `belief.card_values()` 按固定单价 `P(goal) * pot / n_goal`（目标牌一律 \$20 或 \$25）估值，完全忽略了多数奖金的非线性：争抢多数边界时 1 张牌价值可达 \$60，稳拿多数后再多 1 张只值 \$10。这直接误导了估值型 bot 和 LSTM 的挂单锚点与盯市塑形。
-- **解决**：新增 `figgie/agents/ev.py`，在 12 种牌堆合并后的 8 组 `(目标花色, 8/10张)` 后验 × 对手未知目标牌的多元超几何分布上，精确计算持有、多买 1 张（`mv_buy`）和少卖 1 张（`mv_sell`）的终局期望收益；新增 `ev_bot` 并在价值变化时主动撤掉过时挂单。在强估值桌 `L2(bayesx2, sniper)` 中，`ev_bot` 从 `bayes` 的 `-0.61` 跃升至 **`+12.25`**。
+#### 1. Linear Card Valuation Distortion → `ev.py` + `ev_bot`
+- **Issue**: `belief.card_values()` valued goal cards at a flat linear price `P(goal) * pot / n_goal` (\$20 or \$25), ignoring the highly nonlinear majority bonus: a marginal card that flips a tie or wins the majority can be worth \$60, whereas an extra card once majority is secured is worth only \$10. This distorted both value bots and LSTM quote anchors / mark-to-market shaping.
+- **Solution**: Added `figgie/agents/ev.py`, which groups the 12 decks into 8 `(goal, 8/10-card)` hypotheses and integrates over the multivariate hypergeometric distribution of opponents' unknown goal cards to compute exact marginal buy (`mv_buy`) and sell (`mv_sell`) values. Built `ev_bot` with stale-order cancellation; against strong value bots (`L2: bayes x2, sniper`), `ev_bot` jumped from `bayes`'s `-0.61` to **`+12.25`**.
 
-#### 问题 2：手调报价流权重信息利用不足 → `gbdt`（v1 读盘模型）
-- **情况**：`BeliefTracker` 用手调的 `FLOW_WEIGHT=0.05` 线性叠加报价信号，无法捕捉开局张数、暴露牌、买卖价差与时间进度的非线性交互。
-- **解决**：生成 6000 局混合对局（384 万行 × 29 维特征，`figgie/ml/dataset.py`），训练 `HistGradientBoostingClassifier`（`figgie/ml/train_goal.py`）。测试集 4 类 log-loss 从 `BeliefTracker` 的 `1.1715`（准确率 `53.4%`）降至 **`0.9846`**（准确率 **`58.9%`**）；接入 EV 后 `gbdt` 在三套固定阵容全拿第一（`+18.28 / +14.93 / +12.96`）。
+#### 2. Underutilized Order Flow → `gbdt` (v1 Goal Predictor)
+- **Issue**: `BeliefTracker` summed order-flow signals with a single hand-tuned linear weight (`FLOW_WEIGHT=0.05`), missing nonlinear interactions across starting counts, revealed cards, spreads, and time remaining.
+- **Solution**: Generated 6,000 mixed-lineup games (3.84M rows × 29 features via `figgie/ml/dataset.py`) and trained a `HistGradientBoostingClassifier` (`figgie/ml/train_goal.py`). Held-out 4-class log-loss dropped from `BeliefTracker`'s `1.1715` (`53.4%` acc) to **`0.9846`** (`58.9%` acc), and `gbdt` ranked #1 across all three fixed lineups (`+18.28 / +14.93 / +12.96`).
 
-#### 问题 3：H2H 竞价战（赢家诅咒）与概率欠置信 → 两条改进路线
-- **情况**：在同时包含 `ev_bot` 和 `gbdt` 的 H2H 桌中，`gbdt` 降至 `-0.17`、`ev_bot` 跌至 `-10.82`，反而让 `bayes` 赚走 `+11.61`。拆解成交发现：`ev.py` 假设“买下这张后别人不再抢”，导致两个 EV bot 互相竞价（`gbdt` 买/卖笔数比 2.2:1，最高买到 \$46），把现金送给顺势出货的 `bayes`。同时校准检验显示，v1 按 4 行独立二分类且盲视另两花色，4 行概率和标准差达 `0.1749`，高置信区系统性欠置信。
-- **解决 A — 方案一 + 二（`gbdt_v2`）**：
-  - 构造 54 维跨花色与对手共识特征（`figgie/ml/features_v2.py`，加入另两花色报价流、优势差、第二高买价、净买入与竞价人数），生成 5000 局含加噪探索与强对抗桌的 DAgger 数据（`figgie/ml/dataset_v2.py`，366.7 万行）。
-  - 用 3 类（非目标 / 8 张目标 / 10 张目标）`HistGradientBoostingClassifier` + 温度缩放校准（`figgie/ml/train_goal_v2.py`，`temp=1.460`）：测试集 log-loss 降至 **`0.9528`**（同测试集 Tracker `1.2765`），准确率 **`60.6%`**（末期 `62.8%`），8/10 张区分准确率 **`75%`**。
-  - 在 `figgie/agents/gbdt_v2_bot.py` 中加入竞争感知反竞价战折扣（按追买人数与时间进度对多数奖金边际做动态缩放）。原 H2H 桌中 `gbdt_v2` 从 `-0.17` 跃升至全桌第一 **`+9.67`**，3 个 EV bot 同桌混战时仍保持 **`+3.45`**。
-- **解决 B — 方案三（`gbdt_val`，两阶段纯 GBDT）**：
-  - 直接用 62 维特征 + `HistGradientBoostingRegressor`（`figgie/ml/train_val.py`）拟合终局事后真实边际收益 `y_buy / y_sell`（对真实成交反事实样本给 3× 权重以显式学习逆向选择与竞价战），替代静态公式 `ev.py`。
-  - 测试集上买/卖 MAE 全面低于静态 EV（真实成交切片买单 MAE `13.15 → 11.95`）；常规强桌 `L1` 拿下全场最高 **`+25.79`**，原 H2H 桌拿下 **`+10.94`**。
+#### 3. H2H Bidding Wars (Winner's Curse) & Under-confident Probabilities → Two Upgrade Paths
+- **Issue**: In a head-to-head table containing both `ev_bot` and `gbdt`, `gbdt` dropped to `-0.17` and `ev_bot` bled `-10.82`, while `bayes` collected **`+11.61`**. Trade-level inspection showed `ev.py` assumes no further competition after a purchase, causing two EV bots to bid each other up (buy/sell ratio 2.2:1, bids up to \$46) and hand cash to `bayes`. Probability calibration also showed v1's per-suit binary setup lacked visibility into the other two suits (`raw sum std = 0.1749`) and was under-confident at high probabilities.
+- **Solution A — Plan 1 + 2 (`gbdt_v2`)**:
+  - Built 54 cross-suit and opponent-consensus features (`figgie/ml/features_v2.py`: other-suit flow/bids, relative margins, 2nd-highest bid, per-opponent net flow, and number of chasing bidders) and generated a 5,000-game DAgger dataset (`figgie/ml/dataset_v2.py`, 3.67M rows including noisy exploration and hard EV-vs-EV tables).
+  - Trained a 3-class (`non-goal / 8-card goal / 10-card goal`) `HistGradientBoostingClassifier` with temperature scaling (`figgie/ml/train_goal_v2.py`, `temp=1.460`): test log-loss dropped to **`0.9528`** (vs `BeliefTracker` `1.2765` on the same DAgger test split), accuracy reached **`60.6%`** (`62.8%` late-game), and 8-vs-10 goal count accuracy reached **`75%`**.
+  - Added competition-aware anti-bidding-war discounting in `figgie/agents/gbdt_v2_bot.py`. In the original H2H table, `gbdt_v2` surged from `-0.17` to **`+9.67`** (#1 at the table), and remained positive (**`+3.45`**) even in a 3-EV-bot brawl (`gbdt_v2, gbdt_val, gbdt, bayes`).
+- **Solution B — Plan 3 (`gbdt_val`, Two-Stage Pure GBDT)**:
+  - Trained two `HistGradientBoostingRegressor` models on 62 features (`figgie/ml/train_val.py`) to directly predict ex-post marginal buy/sell payoffs (`y_buy / y_sell`), with 3× sample weight on actual trade counterfactuals to explicitly learn adverse selection and bidding wars.
+  - Lowered buy/sell MAE across every test slice compared to static EV (actual trades buy MAE `13.15 → 11.95`), achieving the highest `L1` score overall (**`+25.79`**) and **`+10.94`** in the original H2H table.
 
-#### 问题 4：Windows 多进程 OpenMP 抢占与 RL 采样吞吐 → `rl_lstm2`
-- **情况**：多进程评测 `gbdt` 时，sklearn 的 OpenMP（`vcomp140.dll`）在每个 worker 默认开 16 线程导致核间严重抢占（12 进程跑 30 副牌反倒要 `86.8s`）；同时第一轮单进程 LSTM 采样仅 ~650 steps/s。
-- **解决**：在子进程加载模型时统一锁定单线程（`OMP_NUM_THREADS=1`、`LOKY_MAX_CPU_COUNT=1`、`threadpool_limits(1)`），多进程评估提速 **10 倍**（`86.8s → 8.8s`）。在 `figgie/rl/lstm2/` 中加入 12-worker `SubprocVecEnv`（~1400 steps/s）、EV 边际动作锚点、EV 盯市塑形、GBDT 读盘特征与历史快照自博弈联赛；仅训练 30 分钟（~289 万步），`rl_lstm2` 就在三套阵容上从第一轮的 `-0.66 ~ +2.96` 提升至 **`+17.96 ~ +21.56`**。
+#### 4. Windows Multi-Process OpenMP Contention & RL Throughput → `rl_lstm2`
+- **Issue**: During parallel evaluation of `gbdt`, scikit-learn's OpenMP (`vcomp140.dll`) spawned 16 threads inside each worker process, causing severe contention (30 deals across 12 workers took `86.8s`). Meanwhile, Round-1 single-process LSTM sampling ran at ~650 steps/s.
+- **Solution**: Pinned OpenMP/BLAS/loky to 1 thread in child workers (`10×` speedup: `86.8s → 8.8s`). Built `figgie/rl/lstm2/` with a 12-worker `SubprocVecEnv` (~1,400 steps/s), EV marginal action anchors, EV mark-to-market shaping, GBDT goal inputs, and historical-snapshot league self-play. With just 30 minutes of training (~2.89M steps), `rl_lstm2` jumped from `-0.66 ~ +2.96` to **`+17.96 ~ +21.56`**.
 
-### 300 副牌统一基准对比（每格 1200 局，95% 置信区间）
+### 300-Deal Benchmark Summary (1,200 games per cell, 95% CI)
 
-| 候选 | L1(`bayes,ls,mm`) | L2(`bayesx2,sniper`) | L3(`lstm,bayes,ls`) | 原 H2H 竞价桌表现 |
+| Candidate | L1 (`bayes,ls,mm`) | L2 (`bayesx2,sniper`) | L3 (`lstm,bayes,ls`) | Original H2H Table |
 |---|---|---|---|---|
-| `gbdt_val`（方案三） | **+25.79 [+22.9,+28.6]** | +19.99 [+17.6,+22.4] | **+18.12 [+15.2,+21.1]** | **+10.94 [+8.0,+13.9]** |
-| `gbdt_v2`（方案一+二） | +21.66 [+18.8,+24.5] | **+22.04 [+19.6,+24.5]** | +15.74 [+13.0,+18.5] | **+9.67 [+7.5,+11.8]** |
-| `rl_lstm2`（30 分钟） | +21.56 [+19.0,+24.1] | +19.12 [+16.4,+21.9] | +17.96 [+15.5,+20.4] | - |
-| `gbdt`（v1） | +18.28 [+15.7,+20.8] | +14.93 [+12.4,+17.5] | +12.96 [+10.3,+15.6] | -0.17 [-2.8,+2.4] |
+| `gbdt_val` (Plan 3) | **+25.79 [+22.9,+28.6]** | +19.99 [+17.6,+22.4] | **+18.12 [+15.2,+21.1]** | **+10.94 [+8.0,+13.9]** |
+| `gbdt_v2` (Plan 1+2) | +21.66 [+18.8,+24.5] | **+22.04 [+19.6,+24.5]** | +15.74 [+13.0,+18.5] | **+9.67 [+7.5,+11.8]** |
+| `rl_lstm2` (30 min) | +21.56 [+19.0,+24.1] | +19.12 [+16.4,+21.9] | +17.96 [+15.5,+20.4] | - |
+| `gbdt` (v1) | +18.28 [+15.7,+20.8] | +14.93 [+12.4,+17.5] | +12.96 [+10.3,+15.6] | -0.17 [-2.8,+2.4] |
 | `ev_bot` | +7.60 [+5.2,+10.0] | +12.25 [+9.6,+14.9] | +5.87 [+3.3,+8.4] | -10.82 [-13.3,-8.4] |
-| `bayes` | +13.73 [+11.6,+15.9] | -0.61 [-2.2,+1.0] | +8.71 [+6.4,+11.0] | +11.61（对 `gbdt` v1） |
-| `rl_lstm`（第一轮） | +2.96 [+0.7,+5.2] | +1.55 [-0.1,+3.2] | -0.66 [-2.8,+1.5] | -0.61 [-2.4,+1.1] |
+| `bayes` | +13.73 [+11.6,+15.9] | -0.61 [-2.2,+1.0] | +8.71 [+6.4,+11.0] | +11.61 (vs `gbdt` v1) |
+| `rl_lstm` (Round 1) | +2.96 [+0.7,+5.2] | +1.55 [-0.1,+3.2] | -0.66 [-2.8,+1.5] | -0.61 [-2.4,+1.1] |
 
-> **结论**：在 Figgie 这类“表格状态读盘 + 非线性边际定价”问题中，由于模拟可无噪声获取真实牌堆和终局持牌，**监督学习 GBDT（读盘分类 + 边际收益回归）搭配轻量级反竞价决策层**，用几分钟训练就能稳定达到并超越数十分钟多进程 PPO/LSTM RL 的表现。
+> **Takeaway**: Because simulated Figgie games provide noise-free supervision for the hidden deck and terminal payoffs, **supervised GBDT models (goal classification + marginal payoff regression) paired with a lightweight anti-bidding-war decision layer** train in minutes and match or outperform 30-minute multi-process LSTM RL.
 
-## 安装
+## Installation
 
 ```powershell
 python -m venv .venv --system-site-packages
 .venv\Scripts\python -m pip install -e ".[dev]"
 ```
 
-## 网页
+*(Training/running GBDT models requires `scikit-learn` and `joblib`; RL models require `torch`.)*
+
+## Web UI
 
 ```powershell
 .venv\Scripts\python -m figgie.server
 ```
 
-打开 http://localhost:8000：
+Open http://localhost:8000:
 
-- **Play**：坐一个席位和 bot 打，或者观战（可勾选 Show all hands）。Bot speed 有四档：Instant / 0.5 s / 1 s / 2 s。
-- **Stats**：选阵容和牌副数跑复式统计，结果带 95% 置信区间；下面是 My games（你的战绩）和 Past runs。
-- **Replay**：回放统计里保存的对局（每次运行存前 50 局）或你自己打过的局。
+- **Play**: Take a seat against bots or spectate (with optional *Show all hands*). Four bot speeds: Instant / 0.5 s / 1 s / 2 s.
+- **Stats**: Run duplicate matches with 95% t-based confidence intervals; browse *My games* and *Past runs*.
+- **Replay**: Replay saved batch games (first 50 games per run) or your own live games.
 
-## 命令行批量统计与基准评测
+## CLI Batch Stats & Benchmarks
 
 ```powershell
 .venv\Scripts\python -m figgie.sim.run --agents bayes,market_maker,sniper,long_suit --deals 500
 ```
 
-`--show` 打印第一局的成交和结算，`--no-save` 不写入 `runs/`。
+`--show` prints trades and settlement for the first game; `--no-save` skips writing to `runs/`.
 
-固定阵容与同桌对抗基准评测（结果存到 `runs/bench/`）：
+Run the fixed-lineup + head-to-head benchmark (saved under `runs/bench/`):
 
 ```powershell
-.venv\Scripts\python -m figgie.sim.bench --candidates ev_bot,gbdt,rl_lstm,rl_lstm2 --deals 300 --seed 12345
+.venv\Scripts\python -m figgie.sim.bench --candidates ev_bot,gbdt,gbdt_v2,gbdt_val,rl_lstm,rl_lstm2 --deals 300 --seed 12345
 ```
 
-- `ev_bot`：基于 `figgie/agents/ev.py` 多数奖金边际价值模型交易，并及时撤掉过时挂单。
+## Training GBDT Models (`gbdt` / `gbdt_v2` / `gbdt_val`)
 
-## 训练 GBDT 读盘与价值模型（gbdt / gbdt_v2 / gbdt_val）
-
-v1 读盘模型（`gbdt`）：
+v1 goal predictor (`gbdt`):
 
 ```powershell
 .venv\Scripts\python -m figgie.ml.dataset --games 6000 --every 24 --workers 14 --out data/ml/goal_v1.npz
 .venv\Scripts\python -m figgie.ml.train_goal --data data/ml/goal_v1.npz --out models/ml/goal_gbdt.joblib
 ```
 
-v2 DAgger 数据集与进阶模型（`gbdt_v2` 3 类校准读盘 + 反竞价战交易层；`gbdt_val` 两阶段事后边际收益回归）：
+v2 DAgger dataset and upgraded models (`gbdt_v2` 3-class calibrated + anti-bidding-war; `gbdt_val` two-stage marginal value regressor):
 
 ```powershell
 .venv\Scripts\python -m figgie.ml.dataset_v2 --games 5000 --every 24 --workers 8 --out data/ml/round2_v2.npz
@@ -102,49 +102,34 @@ v2 DAgger 数据集与进阶模型（`gbdt_v2` 3 类校准读盘 + 反竞价战�
 .venv\Scripts\python -m figgie.ml.train_val --data data/ml/round2_v2.npz --out models/ml/val_gbdt.joblib
 ```
 
-模型分别存到 `models/ml/goal_gbdt.joblib`、`models/ml/goal_gbdt_v2.joblib`、`models/ml/val_gbdt.joblib` 后，对应的 `gbdt`、`gbdt_v2`、`gbdt_val` 会出现在可选 agent 里。
+Once the `.joblib` files exist in `models/ml/`, the corresponding bots appear automatically in the agent registry.
 
-## 训练 RL 模型
+## Training RL Models
 
 ```powershell
 .venv\Scripts\python -m figgie.rl.train --total-steps 2000000 --num-envs 8
 ```
 
-模型存到 `models/rl/ppo.pt` 后，`rl_ppo` 会出现在可选 agent 里。`--shaping` 打开按估值变化的奖励塑形。
-
-训练第一轮 LSTM 模型（`rl_lstm`）：
+Round-1 LSTM (`rl_lstm`):
 
 ```powershell
 .venv\Scripts\python -m figgie.rl.lstm.train --total-steps 5000000
 ```
 
-训练第二轮 LSTM v2 模型（`rl_lstm2`，支持 EV 边际价值、多进程采样与自博弈联赛）：
+Round-2 LSTM (`rl_lstm2`, EV marginal actions/shaping + multi-process sampling + league self-play):
 
 ```powershell
 .venv\Scripts\python -m figgie.rl.lstm2.train --goal-source gbdt --total-steps 30000000 --max-hours 2.5
 ```
 
-模型存到 `models/rl/lstm2.pt` 后，`rl_lstm2` 会出现在可选 agent 里。
+## Writing Your Own Bot
 
-## Hugging Face 模型（qwen_llm）
+1. Create a module in `figgie/agents/`, subclass `Agent`, and implement `act(obs) -> list[Action]`.
+2. Decorate with `@register("my_bot")` and import it in `figgie/agents/__init__.py`.
 
-```powershell
-.venv\Scripts\python -m pip install "transformers>=4.51"
-.venv\Scripts\python -m figgie.llm.smoke
-```
+You can reuse `BeliefTracker` (`figgie/agents/belief.py`) for real-time Bayesian updates and `from_tracker` (`figgie/agents/ev.py`) for majority-bonus marginal valuations.
 
-首次运行会下载 Qwen3-1.7B（约 4 GB）。它在 CPU 上每次决策要几秒，批量统计时建议只跑几副牌。
-
-## 写自己的 bot
-
-1. 在 `figgie/agents/` 新建文件，继承 `Agent`，实现 `act(obs) -> list[Action]`。
-2. 用 `@register("my_bot")` 注册，并在 `figgie/agents/__init__.py` 里导入这个模块。
-
-想让 bot 随对局更新判断，可以用 `figgie/agents/belief.py` 里的 `BeliefTracker`：每拍调用 `tracker.update(obs.events)`，再读 `goal_probs()` / `card_values()`。`bayes_static` 是不更新信念的旧版 bayes，方便对比。
-
-`obs` 只包含你这个席位能看到的信息：自己的手牌、各花色最优买卖价、所有公开事件、每人现金和张数。可以参考 `bayes.py` 和 `value_base.py`。
-
-## 测试
+## Testing
 
 ```powershell
 .venv\Scripts\python -m pytest
